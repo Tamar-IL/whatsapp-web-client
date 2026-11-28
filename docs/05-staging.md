@@ -1,48 +1,57 @@
 # Test environment (staging)
 
 A second, separate copy of the app on the **same server**, for trying changes
-before they reach the real app.
+before they reach the real app. It has its own database, files and settings,
+and talks only to the **Twilio WhatsApp Sandbox** — so it can never message a
+real customer. It shows an orange **TEST** bar; the tab title starts with `[TEST]`.
 
-| | Production | Staging (test) |
+There are two ways to reach it:
+
+| | **A. Same domain (recommended — works today)** | B. Own subdomain |
 | --- | --- | --- |
-| Folder on the server | `~/whatsapp-web-client` | `~/whatsapp-staging` |
-| Code | `main` branch | any branch you want to try |
-| Address | `chat.example.com` | `staging.example.com` |
-| Database, files, settings | its own | its own (empty at start) |
-| WhatsApp number | your business number | **Twilio WhatsApp Sandbox** |
-| Who it can message | your customers | only phones that joined the sandbox |
+| Address | your usual domain — a switch decides which copy *your* browser sees | `staging.<your-domain>` |
+| New DNS record | no | yes |
+| New NetFree approval | **no** | yes (wait) |
+| Files | `deploy/sites/staging.routes` | `deploy/sites/staging.caddy` |
 
-Staging can never message a real customer: the sandbox only talks to phones
-that sent it the join code. The app shows an orange **TEST** bar and the tab
-title starts with `[TEST]`.
+## How option A works
+
+- `https://<your-domain>/staging-on` — **your browser** now sees the TEST copy
+  (a cookie, kept for 30 days).
+- `https://<your-domain>/staging-off` — back to the real app (also a link in
+  the orange bar).
+- `https://<your-domain>/staging/…` — used only by the Twilio Sandbox
+  (webhooks and media) to reach the TEST copy.
+
+Every request without that cookie or prefix — your customers' webhooks, any
+other browser — goes to production exactly as before. The two copies use
+different login cookies, so switching never logs you out of the other one.
 
 ## The flow
 
 1. A change is pushed to a branch (e.g. `claude/…`).
-2. Deploy that branch to **staging**: `./deploy/staging.sh deploy <branch>`.
-3. Try it on `https://staging.example.com` with your test phone.
-4. Happy → merge the branch into `main` (pull request on GitHub).
-5. Deploy **production** as usual: `git pull && docker compose up -d --build`.
+2. Deploy that branch to staging: `./deploy/staging.sh deploy <branch>`.
+3. Open `/staging-on`, try it with your test phone.
+4. Happy → merge the branch into `main`.
+5. Update production as usual: `git pull && docker compose up -d --build`.
 
-## One-time setup
+## One-time setup (option A)
 
-### 1. DNS + Netfree
-Add an **A record** `staging.<your-domain>` → the server's IP (same IP as
-production), and submit `staging.<your-domain>` to Netfree for approval.
-
-### 2. Update production once
-Production needs the version of `docker-compose.yml` / `deploy/Caddyfile` that
-can serve extra sites. In the production folder:
+### 1. Update production once — safely
+The production web server (Caddy) needs the new config that can route to
+staging. In the production folder:
 
 ```bash
 cd ~/whatsapp-web-client
 git pull
-docker compose up -d
+./deploy/check-caddy.sh          # validates the new config without touching the live site
+docker compose up -d             # only if the check printed "Caddy config is valid."
 ```
 
-(This creates the shared `wweb-edge` network. Nothing else changes.)
+`docker compose up -d` also creates the shared `wweb-edge` network. Open your
+site and confirm it still works.
 
-### 3. Second checkout for staging
+### 2. Second checkout for staging
 
 ```bash
 cd ~
@@ -52,9 +61,10 @@ cp .env.staging.example .env.staging
 ```
 
 Edit `.env.staging` — every `CHANGE_ME`:
-- `PUBLIC_BASE_URL=https://staging.<your-domain>`
+- `PUBLIC_BASE_URL=https://<your-domain>/staging`  ← same domain + `/staging`
 - a **different** `POSTGRES_PASSWORD` and `SESSION_SECRET` (`openssl rand -base64 32`)
-- Twilio: same account SID / token, sender = the sandbox number (below)
+- keep `SESSION_COOKIE_NAME=wweb_staging.sid` and `ENV_LABEL=TEST`
+- Twilio: same account SID / token, sender = the sandbox number (next step)
 
 Admin password hash:
 
@@ -64,35 +74,36 @@ Admin password hash:
 
 Paste it into `.env.staging` as `ADMIN_PASSWORD_HASH`.
 
-### 4. Twilio WhatsApp Sandbox
+### 3. Twilio WhatsApp Sandbox
 Twilio Console → **Messaging → Try it out → Send a WhatsApp message**:
 1. Note the sandbox number (usually `+1 415 523 8886`) and the join code.
 2. From your phone send `join <code>` to that number on WhatsApp.
 3. **Sandbox settings**:
-   - When a message comes in: `https://staging.<your-domain>/webhooks/twilio/inbound`
-   - Status callback: `https://staging.<your-domain>/webhooks/twilio/status`
+   - When a message comes in: `https://<your-domain>/staging/webhooks/twilio/inbound`
+   - Status callback: `https://<your-domain>/staging/webhooks/twilio/status`
 
-Sandbox limits: it only reaches joined phones, the join expires after 3 days
-of no messages (send `join <code>` again), and templates must be sandbox
-templates or ones approved on your account.
+Sandbox limits: it only reaches joined phones; a join expires after 3 days
+without messages (send `join <code>` again).
 
-### 5. Start staging
+### 4. Start staging
 
 ```bash
 ./deploy/staging.sh deploy <branch-to-test>
 ```
 
-### 6. Point the production Caddy at it
+### 5. Turn on the routes
 In the **production** folder:
 
 ```bash
 cd ~/whatsapp-web-client
-cp deploy/sites/staging.caddy.example deploy/sites/staging.caddy
-nano deploy/sites/staging.caddy        # set your staging domain + email
-docker compose restart caddy
+cp deploy/sites/staging.routes.example deploy/sites/staging.routes
+./deploy/check-caddy.sh && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-Open `https://staging.<your-domain>` and log in.
+`caddy reload` refuses an invalid config and keeps the current one running, so
+this step cannot break the live site.
+
+Open `https://<your-domain>/staging-on` → orange TEST bar → log in.
 
 ## Everyday commands (in `~/whatsapp-staging`)
 
@@ -102,8 +113,23 @@ Open `https://staging.<your-domain>` and log in.
 ./deploy/staging.sh down              # stop staging (data kept)
 ```
 
+If staging is stopped while your browser is switched to it, the page shows an
+error — open `/staging-off`.
+
+## Option B — own subdomain (later, once NetFree approves it)
+
+1. DNS **A record** `staging.<your-domain>` → the server IP; submit it to NetFree.
+2. In `.env.staging`: `PUBLIC_BASE_URL=https://staging.<your-domain>`, and
+   point the Sandbox webhooks at `https://staging.<your-domain>/webhooks/twilio/...`.
+3. In the production folder:
+   ```bash
+   cp deploy/sites/staging.caddy.example deploy/sites/staging.caddy   # set domain + email
+   ./deploy/check-caddy.sh && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+4. You can then delete `deploy/sites/staging.routes` (and reload) to drop option A.
+
 ## Notes
 - Staging uses about as much memory as production; a 4 GB server runs both.
-- Database changes (migrations) run on staging first, which is exactly the
-  point: if one fails, production is untouched.
+- Database changes (migrations) run on staging first — if one fails,
+  production is untouched.
 - AI agent: use a separate OpenAI key with a low monthly limit for staging.

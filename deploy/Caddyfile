@@ -19,11 +19,18 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
-	reverse_proxy app:3000 {
-		# Preserve the client's scheme/host so the app builds correct URLs and
-		# express-session sees a secure connection (trust proxy = 1).
-		header_up X-Forwarded-Proto {scheme}
-		header_up X-Forwarded-Host {host}
+	route {
+		# Optional extra routes, tried first and in order — e.g. the staging
+		# (test) copy on this same domain: deploy/sites/staging.routes.
+		# See docs/05-staging.md. Only files ending in .routes are loaded.
+		import /etc/caddy/sites/*.routes
+
+		reverse_proxy app:3000 {
+			# Preserve the client's scheme/host so the app builds correct URLs and
+			# express-session sees a secure connection (trust proxy = 1).
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
 	}
 
 	tls {$TLS_OPTS}

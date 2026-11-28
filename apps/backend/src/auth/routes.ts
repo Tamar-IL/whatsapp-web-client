@@ -210,7 +210,7 @@ authRouter.post(
     await new Promise<void>((resolve, reject) => {
       req.session.destroy((err) => (err ? reject(err) : resolve()));
     });
-    res.clearCookie('wweb.sid');
+    res.clearCookie(env.SESSION_COOKIE_NAME);
     res.json({ ok: true });
   }),
 );

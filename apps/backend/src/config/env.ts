@@ -16,6 +16,9 @@ const schema = z.object({
 
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 chars'),
   CSRF_COOKIE_NAME: z.string().default('wweb_csrf'),
+  // Different on a staging copy served from the same domain, so logging into
+  // one doesn't log you out of the other.
+  SESSION_COOKIE_NAME: z.string().regex(/^[\w.-]+$/).default('wweb.sid'),
 
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD_HASH: z.string().optional(),

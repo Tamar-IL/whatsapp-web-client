@@ -55,7 +55,9 @@ coverage/
 
 # Server-only Caddy site files (examples and the placeholder stay tracked)
 deploy/sites/*.caddy
+deploy/sites/*.routes
 !deploy/sites/00-placeholder.caddy
+!deploy/sites/00-placeholder.routes
 
 # Staging secrets
 .env.staging

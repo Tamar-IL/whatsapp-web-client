@@ -165,7 +165,11 @@ function EnvBanner() {
   if (!label) return null;
   return (
     <div className="bg-amber-500 px-4 py-0.5 text-center text-xs font-semibold tracking-wide text-white">
-      {label} ENVIRONMENT — messages here go to the Twilio sandbox, not to real customers
+      {label} ENVIRONMENT — messages here go to the Twilio sandbox, not to real customers ·{' '}
+      {/* Only meaningful when staging shares the production domain (docs/05-staging.md). */}
+      <a href="/staging-off" className="underline hover:no-underline">
+        back to the real app
+      </a>
     </div>
   );
 }

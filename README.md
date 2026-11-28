@@ -123,7 +123,8 @@ domain + HTTPS, email, backups, troubleshooting).
 
 A separate test copy (own database, Twilio WhatsApp Sandbox, orange TEST
 bar) can run next to production on the same server to try a branch before it
-reaches `main`. See `docs/05-staging.md`.
+reaches `main` — on the same domain (no new NetFree approval) or its own
+subdomain. See `docs/05-staging.md`.
 
 ## Signing in
 
