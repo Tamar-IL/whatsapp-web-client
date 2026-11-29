@@ -11,6 +11,7 @@ import { settingsRouter, labelsRouter, savedRepliesRouter } from './library';
 import { aiRouter } from './ai';
 import { bulkRouter } from './bulk';
 import { profileRouter } from './profile';
+import { notesRouter } from './notes';
 
 export const apiRouter = Router();
 
@@ -31,3 +32,5 @@ apiRouter.use('/saved-replies', savedRepliesRouter);
 apiRouter.use('/ai', aiRouter);
 apiRouter.use('/bulk', bulkRouter);
 apiRouter.use('/profile', profileRouter);
+// Owner-only in-page notes (requireAuth above rejects everyone else).
+apiRouter.use('/notes', notesRouter);

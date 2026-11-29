@@ -611,7 +611,7 @@ export function InputBar({
   const canSend = !sending && (Boolean(staged) || text.trim().length > 0);
 
   return (
-    <form onSubmit={send} className="relative bg-[#f0f2f5] px-4 py-3">
+    <form data-note-anchor="message-input" onSubmit={send} className="relative bg-[#f0f2f5] px-4 py-3">
       {error && <div className="mb-2 text-center text-sm text-red-600">{error}</div>}
 
       {/* Schedule-send popover */}

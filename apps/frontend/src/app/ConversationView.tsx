@@ -619,7 +619,7 @@ export function ConversationView({
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 border-b border-black/10 bg-[#f0f2f5] px-4 py-2">
+        <header data-note-anchor="chat-header" className="flex items-center justify-between gap-3 border-b border-black/10 bg-[#f0f2f5] px-4 py-2">
           <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => setShowInfo(true)} title="Contact info">
             {detail ? (
               <Avatar
@@ -794,7 +794,7 @@ export function ConversationView({
         )}
 
         {/* Messages */}
-        <div className="chat-canvas scroll-thin flex-1 overflow-y-auto px-6 py-4">
+        <div data-note-anchor="messages" className="chat-canvas scroll-thin flex-1 overflow-y-auto px-6 py-4">
           {loading && <div className="text-center text-sm text-ink-muted">Loading…</div>}
           {!loading && bubbles.length === 0 && (
             <div className="text-center text-sm text-ink-muted">No messages yet.</div>

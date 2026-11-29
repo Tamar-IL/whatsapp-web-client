@@ -414,3 +414,39 @@ model AiSession {
   @@index([updatedAt(sort: Desc)])
   @@map("ai_sessions")
 }
+
+/// Owner's in-page notes ("Notes" tool), attached to a page or to one element on it.
+model Note {
+  id         String    @id @default(cuid())
+  text       String
+  pageUrl    String // path + query, e.g. "/app"
+  pageTitle  String    @default("")
+  selector   String? // stable CSS selector; null = the whole page
+  textHint   String? // the element's visible text, to pick the right match
+  label      String? // readable, e.g. button "Save"
+  viewportW  Int
+  viewportH  Int
+  status     String    @default("open") // open | fixed
+  deletedAt  DateTime? // soft delete: the history stays
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  history NoteHistory[]
+
+  @@index([pageUrl, createdAt])
+  @@index([status, deletedAt])
+  @@map("notes")
+}
+
+model NoteHistory {
+  id       String   @id @default(cuid())
+  noteId   String
+  action   String // created | edited | fixed | reopened | deleted
+  snapshot Json // the note's fields after the change
+  at       DateTime @default(now())
+
+  note Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, at])
+  @@map("note_history")
+}

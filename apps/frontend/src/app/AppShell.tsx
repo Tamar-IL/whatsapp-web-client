@@ -110,7 +110,7 @@ function Layout() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Side bar: every section one click away (instead of a ⋮ menu) */}
-        <nav className="flex w-[64px] shrink-0 flex-col items-center gap-1 border-r border-black/[0.08] bg-[#f0f2f5] py-3">
+        <nav data-note-anchor="side-bar" className="flex w-[64px] shrink-0 flex-col items-center gap-1 border-r border-black/[0.08] bg-[#f0f2f5] py-3">
           <RailButton label="Chats" active={side === 'chats' && main === 'chat'} onClick={backToChatsAll}>
             <MessageCircle {...HI} />
           </RailButton>
@@ -146,7 +146,7 @@ function Layout() {
           </RailButton>
         </nav>
         {/* Left column: chat list, or a side bar (settings, starred) in its place */}
-        <aside className="flex w-[360px] shrink-0 flex-col border-r border-gray-200 bg-chat-list">
+        <aside data-note-anchor="left-column" className="flex w-[360px] shrink-0 flex-col border-r border-gray-200 bg-chat-list">
           <header className="flex h-[52px] shrink-0 items-center gap-3 bg-brand-primary px-4 text-white">
             <span className="flex-1 truncate text-[15px] font-medium">
               {side === 'settings' ? 'Settings' : side === 'starred' ? 'Starred messages' : 'Chats'}
@@ -175,7 +175,7 @@ function Layout() {
         </aside>
 
         {/* Main area */}
-        <main className="min-w-0 flex-1 chat-canvas">
+        <main data-note-anchor="main-area" className="min-w-0 flex-1 chat-canvas">
           {main === 'chat' && (
             <ConversationView
               conversationId={selectedId}

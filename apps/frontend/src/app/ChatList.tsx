@@ -222,7 +222,7 @@ export function ChatList({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* New chat */}
-      <div className="border-b border-gray-200 px-2 pt-2">
+      <div data-note-anchor="new-chat" className="border-b border-gray-200 px-2 pt-2">
         {!showNew ? (
           <button
             type="button"
@@ -286,7 +286,7 @@ export function ChatList({
       </div>
 
       {/* Search */}
-      <div className="border-b border-gray-200 p-2">
+      <div data-note-anchor="chat-search" className="border-b border-gray-200 p-2">
         <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5">
           <Search size={16} className="text-ink-muted" />
           <input
@@ -344,7 +344,7 @@ export function ChatList({
       )}
 
       {/* List */}
-      <div className="scroll-thin flex-1 overflow-y-auto overflow-x-hidden">
+      <div data-note-anchor="chat-list" className="scroll-thin flex-1 overflow-y-auto overflow-x-hidden">
         {error && <div className="p-4 text-sm text-red-700">{error}</div>}
 
         {!error && !items && (
@@ -445,6 +445,7 @@ function ChatRow({
 
   return (
     <li
+      data-chat-id={c.id}
       onClick={onSelect}
       className={
         'group flex cursor-pointer items-center gap-3 border-b border-gray-100 px-3 py-2.5 hover:bg-gray-50 ' +
