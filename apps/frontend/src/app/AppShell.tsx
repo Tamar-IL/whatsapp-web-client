@@ -31,7 +31,7 @@ type Side = 'chats' | 'settings' | 'starred';
 /** What the main area shows besides the open chat. */
 type MainPage = 'chat' | 'settings' | 'templates' | 'bulk';
 
-const HI = { size: 20, strokeWidth: 1.8 } as const;
+const HI = { size: 18, strokeWidth: 1.8 } as const;
 
 function Layout() {
   const { user, logout } = useAuth();

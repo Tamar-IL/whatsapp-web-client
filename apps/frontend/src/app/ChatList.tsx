@@ -8,8 +8,7 @@ import { api } from '../api/client';
 import { useRealtime } from './RealtimeProvider';
 import { useAppData } from './AppData';
 import { useWindowFocus } from '../lib/useWindowFocus';
-import { Avatar } from './Avatar';
-import { Dropdown, formatWhen } from './ui';
+import { Dropdown, LabelChip, formatWhen } from './ui';
 import { labelFits } from './AppData';
 import {
   AlertCircle,
@@ -221,6 +220,17 @@ export function ChatList({
     });
   }, [items, query, filter, labelFilter]);
 
+  async function removeLabel(c: ConversationListItem, labelId: string) {
+    const rest = c.labels.filter((l) => l.id !== labelId);
+    setItems((prev) => prev?.map((x) => (x.id === c.id ? { ...x, labels: rest } : x)) ?? null);
+    try {
+      await api(`/api/conversations/${c.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+    } catch (e) {
+      toast((e as Error).message || 'Could not remove the label.', 'error');
+      load();
+    }
+  }
+
   async function patch(c: ConversationListItem, body: Record<string, boolean>, msg?: string) {
     try {
       await api(`/api/conversations/${c.id}`, { method: 'PATCH', body });
@@ -421,6 +431,7 @@ export function ChatList({
                 onSelect={() => onSelect(c.id)}
                 onPatch={patch}
                 onLabels={() => setLabelsFor(c)}
+                onRemoveLabel={(labelId) => void removeLabel(c, labelId)}
               />
             ))}
           </ul>
@@ -502,12 +513,14 @@ function ChatRow({
   onSelect,
   onPatch,
   onLabels,
+  onRemoveLabel,
 }: {
   c: ConversationListItem;
   selected: boolean;
   onSelect: () => void;
   onPatch: (c: ConversationListItem, body: Record<string, boolean>, msg?: string) => void;
   onLabels: () => void;
+  onRemoveLabel: (labelId: string) => void;
 }) {
   const { features } = useAppData();
   const name = displayName(c);
@@ -532,16 +545,10 @@ function ChatRow({
       data-chat-id={c.id}
       onClick={onSelect}
       className={
-        'group flex cursor-pointer items-center gap-3 border-b border-gray-100 px-3 py-2.5 hover:bg-gray-50 ' +
+        'group flex cursor-pointer items-center gap-3 border-b border-gray-100 px-4 py-2.5 hover:bg-gray-50 ' +
         (selected ? 'bg-gray-100' : '')
       }
     >
-      <Avatar
-        contactId={c.contact.id}
-        name={name}
-        phone={c.contact.phoneNumber}
-        size={46}
-      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className={'truncate text-ink ' + (unread ? 'font-semibold' : 'font-medium')}>{name}</span>
@@ -634,13 +641,7 @@ function ChatRow({
         {features.labels && c.labels.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {c.labels.map((l) => (
-              <span
-                key={l.id}
-                className="rounded px-1.5 py-px text-[10px] font-medium text-white"
-                style={{ backgroundColor: l.color }}
-              >
-                {l.name}
-              </span>
+              <LabelChip key={l.id} name={l.name} color={l.color} onRemove={() => onRemoveLabel(l.id)} />
             ))}
           </div>
         )}

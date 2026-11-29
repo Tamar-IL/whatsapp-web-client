@@ -22,30 +22,13 @@ import {
   useState,
 } from 'react';
 import { api, apiUpload, ApiError } from '../api/client';
+import { EmojiPicker, emojiSticker } from './EmojiPicker';
 import { TemplateModal } from './TemplateModal';
 import { RichText } from '../lib/richText';
 import type { ChatMessage } from './ConversationView';
 import { useAppData } from './AppData';
 import { Bold, Clock3, Code, FileText, Italic, ListChecks, Paperclip, SendHorizontal, Smile, Sparkles, Strikethrough } from 'lucide-react';
 
-/**
- * Emoji offered by the picker, in the order they appear.
- *
- * A hand-picked common set rather than a full Unicode browser: this is for
- * dropping a 👍 or a ❤️ into a reply, not for hunting an obscure glyph. Grouped
- * loosely — faces, hands, hearts, then everyday symbols — so the eye can land on
- * the right region quickly.
- */
-const EMOJI = [
-  '😀', '😂', '🤣', '🙂', '😉', '😊', '😍', '🥰',
-  '😘', '😎', '🤔', '🤗', '😅', '😢', '😭', '😡',
-  '🥳', '😴', '🤦', '🤷', '😱', '🤩', '😇', '🙃',
-  '👍', '👎', '👌', '🙏', '👏', '💪', '🤝', '✌️',
-  '👋', '☝️', '🤞', '🫶', '❤️', '🧡', '💛', '💚',
-  '💙', '💜', '🖤', '💔', '💕', '✨', '🔥', '⭐',
-  '🎉', '🎁', '✅', '❌', '❗', '❓', '💯', '👀',
-  '☀️', '🌙', '📞', '📩', '⏰', '🚗', '🏠', '🍀',
-];
 
 /**
  * Quick-reply limits, mirroring the server (twilio/quickReply.ts).
@@ -311,6 +294,27 @@ export function InputBar({
       setError(err.message);
     } else {
       setError(fallback);
+    }
+  }
+
+  /** Send a sticker right away (a 512×512 WebP drawn from the emoji). */
+  async function sendSticker(emoji: string) {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const file = await emojiSticker(emoji);
+      const form = new FormData();
+      form.append('file', file);
+      form.append('conversationId', conversationId);
+      form.append('clientId', newClientId());
+      const { message } = await apiUpload<{ message: ChatMessage }>('/api/messages/media', form);
+      onSent(message);
+      setShowEmoji(false);
+    } catch (err) {
+      handleApiError(err, err instanceof Error ? err.message : 'Could not send the sticker.');
+    } finally {
+      setSending(false);
     }
   }
 
@@ -782,39 +786,22 @@ export function InputBar({
         </div>
       )}
 
-      {/* Emoji picker. Inserts into the text — the message then sends as any
-          other text message, with no special handling. */}
+      {/* Emoji picker: emoji go into the text; a sticker is sent at once. */}
       {showEmoji && (
-        <div
-          data-emoji-ui
-          className="absolute bottom-full left-4 z-20 mb-2 w-[19rem] rounded-2xl border
-                     border-gray-200 bg-white p-2.5 shadow-lg"
-        >
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-ink">אימוג'י</span>
-            <button
-              type="button"
-              onClick={() => setShowEmoji(false)}
-              className="rounded-full px-2 text-lg leading-none text-ink-muted hover:text-red-600"
-              title="Close"
-            >
-              ×
-            </button>
-          </div>
-          <div className="scroll-thin grid max-h-52 grid-cols-8 gap-0.5 overflow-y-auto">
-            {EMOJI.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => insertEmoji(e)}
-                title={e}
-                className="rounded-lg p-1.5 text-xl leading-none transition hover:bg-black/5"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-        </div>
+        <EmojiPicker
+          onEmoji={insertEmoji}
+          onClose={() => setShowEmoji(false)}
+          onSticker={(e) => void sendSticker(e)}
+          stickersDisabled={
+            !windowOpen
+              ? 'The 24h window is closed — stickers can only be sent inside it.'
+              : staged
+                ? 'Send or remove the attached file first.'
+                : sending
+                  ? 'Sending…'
+                  : null
+          }
+        />
       )}
 
       {/* Replying-to bar */}
@@ -930,7 +917,7 @@ export function InputBar({
             {sending ? (
               <span className="text-sm">…</span>
             ) : (
-              <SendHorizontal size={24} strokeWidth={1.8} className="-scale-x-100" />
+              <SendHorizontal size={20} strokeWidth={1.8} className="-scale-x-100" />
             )}
           </button>
           <button
@@ -940,7 +927,7 @@ export function InputBar({
             disabled={sending}
             className="shrink-0 leading-none text-ink-muted hover:text-brand-primary disabled:opacity-50"
           >
-            <Paperclip size={21} strokeWidth={1.8} />
+            <Paperclip size={18} strokeWidth={1.8} />
           </button>
           {/* Schedule send — text, and files too when "Schedule files" is on */}
           {(!staged || features.scheduleMedia) && (
@@ -954,7 +941,7 @@ export function InputBar({
                 (showSchedule ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
               }
             >
-              <Clock3 size={21} strokeWidth={1.8} />
+              <Clock3 size={18} strokeWidth={1.8} />
             </button>
           )}
           {/* Quick-reply buttons — text only, like scheduling: WhatsApp has no
@@ -972,7 +959,7 @@ export function InputBar({
                 (showButtons ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
               }
             >
-              <ListChecks size={21} strokeWidth={1.8} />
+              <ListChecks size={18} strokeWidth={1.8} />
             </button>
           )}
           {/* Emoji — next to the clock. Stays available with a file staged, so
@@ -990,7 +977,7 @@ export function InputBar({
               (showEmoji ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
             }
           >
-            <Smile size={21} strokeWidth={1.8} />
+            <Smile size={18} strokeWidth={1.8} />
           </button>
           {/* Templates — also reachable while the window is open, so a stock
               greeting doesn't have to be retyped just because the chat is live. */}
@@ -1002,7 +989,7 @@ export function InputBar({
             disabled={sending}
             className="shrink-0 leading-none text-ink-muted transition hover:text-brand-primary disabled:opacity-50"
           >
-            <FileText size={21} strokeWidth={1.8} />
+            <FileText size={18} strokeWidth={1.8} />
           </button>
           {features.aiAgent && !staged && (
             <button
@@ -1016,7 +1003,7 @@ export function InputBar({
                 (drafting ? 'animate-pulse text-amber-500' : 'text-ink-muted hover:text-amber-600')
               }
             >
-              <Sparkles size={21} strokeWidth={1.8} />
+              <Sparkles size={18} strokeWidth={1.8} />
             </button>
           )}
           <textarea

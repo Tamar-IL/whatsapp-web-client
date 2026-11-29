@@ -107,6 +107,90 @@ export function CloseButton({ onClick, title = 'Close' }: { onClick: () => void;
   );
 }
 
+/**
+ * A coloured label tag. With `onRemove`, hovering shows a small round ✕ on
+ * the tag's top corner, half outside it (the click never reaches what's
+ * underneath).
+ */
+export function LabelChip({
+  name,
+  color,
+  onRemove,
+  large,
+}: {
+  name: string;
+  color: string;
+  onRemove?: () => void;
+  large?: boolean;
+}) {
+  return (
+    <span
+      className={
+        'group/chip relative inline-flex items-center rounded font-medium ' +
+        (large ? 'px-2 py-0.5 text-xs' : 'px-1.5 py-px text-[10px]')
+      }
+      style={{ backgroundColor: color, color: labelTextColor(color) }}
+    >
+      {name}
+      {onRemove && (
+        <button
+          type="button"
+          title={`Remove “${name}”`}
+          aria-label={`Remove label ${name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className={
+            'absolute z-10 flex items-center justify-center text-ink-muted ' +
+            'pointer-events-none scale-75 opacity-0 transition hover:text-red-600 ' +
+            'focus:pointer-events-auto focus:scale-100 focus:opacity-100 ' +
+            'group-hover/chip:pointer-events-auto group-hover/chip:scale-100 group-hover/chip:opacity-100 ' +
+            (large ? '-right-1.5 -top-1.5 h-4 w-4' : '-right-1.5 -top-1.5 h-3.5 w-3.5')
+          }
+        >
+          <X size={large ? 12 : 10} strokeWidth={2.75} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Readable text on a label colour: dark on light (pastel) colours, white on
+ * strong ones.
+ */
+export function labelTextColor(hex: string): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return '#ffffff';
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x!, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const lum = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  return lum > 0.45 ? '#3b4a54' : '#ffffff';
+}
+
+/**
+ * A small status icon (pinned / starred) that turns into a ✕ on hover, so it
+ * can be taken off right where it is shown.
+ */
+export function RemovableIcon({ icon, title, onRemove }: { icon: ReactNode; title: string; onRemove?: () => void }) {
+  if (!onRemove) return <>{icon}</>;
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+      className="group/ri relative inline-flex h-3.5 w-3.5 items-center justify-center rounded-full hover:bg-black/10 hover:text-red-600"
+    >
+      <span className="inline-flex group-hover/ri:hidden">{icon}</span>
+      <X size={10} strokeWidth={3} className="hidden group-hover/ri:inline" />
+    </button>
+  );
+}
+
 export function BackButton({ onClick, title = 'Back' }: { onClick: () => void; title?: string }) {
   return (
     <button
