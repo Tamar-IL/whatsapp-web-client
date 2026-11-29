@@ -61,3 +61,6 @@ deploy/sites/*.routes
 
 # Staging secrets
 .env.staging
+
+# Backups made by deploy/setup-staging.sh
+.backup-before-staging-*/

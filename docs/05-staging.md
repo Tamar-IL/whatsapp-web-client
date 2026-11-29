@@ -35,7 +35,32 @@ different login cookies, so switching never logs you out of the other one.
 4. Happy → merge the branch into `main`.
 5. Update production as usual: `git pull && docker compose up -d --build`.
 
-## One-time setup (option A)
+## Quick setup (option A) — one script
+
+On the server, as root:
+
+```bash
+cd ~
+git clone https://github.com/tamar-il/whatsapp-web-client.git whatsapp-staging
+cd whatsapp-staging
+git checkout <branch-to-test>
+./deploy/setup-staging.sh
+```
+
+It asks once, then: creates `.env.staging` from production's `.env` (own
+database and secret, same login, Twilio Sandbox as sender), updates the
+production web-server config (validated first, old files backed up and
+restored on any error — the production app is not restarted), builds and
+starts staging, and turns on `/staging-on`. At the end it prints the two URLs
+to paste into the Twilio Sandbox settings.
+
+> **Next time you update production** after this, run `git checkout -- .`
+> before `git pull` in the production folder (the script changed a few tracked
+> config files there; they come back identical once the branch is merged).
+
+The manual steps below do the same thing by hand.
+
+## One-time setup (option A) — by hand
 
 ### 1. Update production once — safely
 The production web server (Caddy) needs the new config that can route to
