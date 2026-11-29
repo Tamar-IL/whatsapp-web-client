@@ -2,7 +2,8 @@
  * Input bar — WhatsApp-style.
  *
  * Text: Enter sends, Shift+Enter newline; textarea auto-grows.
- * Formatting: Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strike, Ctrl+Shift+M monospace
+ * Formatting only on demand: highlight text for a B / I / S / </> bar, or use
+ * Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strike, Ctrl+Shift+M monospace
  * (same shortcuts as WhatsApp Web; they wrap the selection in WhatsApp markers).
  * Files: the paperclip STAGES a file (with a preview); it's only sent when you
  * press Send/Enter (optionally with the text as a caption). A × removes the stage.
@@ -25,7 +26,7 @@ import { TemplateModal } from './TemplateModal';
 import { RichText } from '../lib/richText';
 import type { ChatMessage } from './ConversationView';
 import { useAppData } from './AppData';
-import { Clock3, FileText, ListChecks, Paperclip, SendHorizontal, Smile, Sparkles } from 'lucide-react';
+import { Bold, Clock3, Code, FileText, Italic, ListChecks, Paperclip, SendHorizontal, Smile, Sparkles, Strikethrough } from 'lucide-react';
 
 /**
  * Emoji offered by the picker, in the order they appear.
@@ -122,6 +123,10 @@ export function InputBar({
   const [buttonLabels, setButtonLabels] = useState<string[]>(['']);
   const [sendingButtons, setSendingButtons] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  /** Text is highlighted in the box → show the formatting bar. */
+  const [selection, setSelection] = useState(false);
+  /** You used formatting in this message → show the preview. */
+  const [formatted, setFormatted] = useState(false);
   const [slashIdx, setSlashIdx] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -251,6 +256,9 @@ export function InputBar({
   function resetHeight() {
     const ta = taRef.current;
     if (ta) ta.style.height = 'auto';
+    // The message box was emptied (sent / scheduled): formatting UI goes away.
+    setFormatted(false);
+    setSelection(false);
   }
 
   function onPickFile(e: ChangeEvent<HTMLInputElement>) {
@@ -506,6 +514,7 @@ export function InputBar({
   function toggleFormat(marker: string) {
     const ta = taRef.current;
     if (!ta) return;
+    setFormatted(true);
     const start = ta.selectionStart ?? text.length;
     const end = ta.selectionEnd ?? start;
     const m = marker.length;
@@ -863,9 +872,35 @@ export function InputBar({
         </div>
       )}
 
-      {/* Live preview: shows the formatting (bold, italic, ...) as it will look,
-          only when the text actually uses formatting markers. */}
-      {/[*_~]|```/.test(text) && (
+      {/* Formatting appears only on demand: a small bar while text is highlighted,
+          and the preview only after you formatted something (bar or Ctrl+B / I …). */}
+      {selection && (
+        <div className="absolute bottom-full left-1/2 z-30 mb-2 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-1 shadow-lg">
+          {(
+            [
+              ['*', <Bold key="b" size={16} />, 'Bold (Ctrl+B)'],
+              ['_', <Italic key="i" size={16} />, 'Italic (Ctrl+I)'],
+              ['~', <Strikethrough key="s" size={16} />, 'Strikethrough (Ctrl+Shift+X)'],
+              ['```', <Code key="c" size={16} />, 'Monospace (Ctrl+Shift+M)'],
+            ] as const
+          ).map(([marker, icon, title]) => (
+            <button
+              key={marker}
+              type="button"
+              title={title}
+              // mousedown keeps the textarea's selection alive.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                toggleFormat(marker);
+              }}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-ink hover:bg-black/[0.06]"
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+      )}
+      {formatted && /[*_~]|```/.test(text) && (
         <div className="mb-2 rounded-lg bg-white/70 px-3 py-1.5 text-sm text-ink">
           <div className="mb-0.5 text-[10px] uppercase tracking-wide text-ink-muted">Preview</div>
           <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
@@ -989,6 +1024,11 @@ export function InputBar({
             value={text}
             onChange={(e) => onChangeText(e.target.value)}
             onKeyDown={onKeyDown}
+            onSelect={(e) => {
+              const t = e.currentTarget;
+              setSelection(t.selectionEnd > t.selectionStart);
+            }}
+            onBlur={() => setSelection(false)}
             rows={1}
             placeholder={staged ? 'Add a caption (optional)' : features.savedReplies && savedReplies.length ? 'Type a message — “/” for saved replies' : 'Type a message'}
             title="Ctrl+B bold · Ctrl+I italic · Ctrl+Shift+X strikethrough · Ctrl+Shift+M monospace"
