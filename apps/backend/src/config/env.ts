@@ -16,6 +16,9 @@ const schema = z.object({
 
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 chars'),
   CSRF_COOKIE_NAME: z.string().default('wweb_csrf'),
+  // Different on a staging copy served from the same domain, so logging into
+  // one doesn't log you out of the other.
+  SESSION_COOKIE_NAME: z.string().regex(/^[\w.-]+$/).default('wweb.sid'),
 
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD_HASH: z.string().optional(),
@@ -72,6 +75,9 @@ const schema = z.object({
   // Purely metadata while the templates stay unapproved (in-session sends), but
   // it is the language Meta would review them under if they were ever submitted.
   QUICK_REPLY_LANGUAGE: z.string().min(2).default('he'),
+
+  // Set on a test (staging) copy, e.g. "TEST": shown as a bar across the app.
+  ENV_LABEL: z.string().max(30).optional(),
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   TRUST_PROXY: z.string().default('1'),

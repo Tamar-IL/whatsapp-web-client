@@ -13,7 +13,7 @@ declare module 'express-session' {
 }
 
 export const sessionMiddleware: RequestHandler = session({
-  name: 'wweb.sid',
+  name: env.SESSION_COOKIE_NAME,
   store: new PgStore({
     pool: pgPool,
     tableName: 'user_sessions',

@@ -1,0 +1,3 @@
+# Keeps `import /etc/caddy/sites/*.routes` in deploy/Caddyfile valid when no
+# extra routes are configured. Real route files (e.g. staging.routes) are
+# created on the server and are not committed.

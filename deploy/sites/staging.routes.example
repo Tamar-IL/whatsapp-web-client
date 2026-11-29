@@ -1,0 +1,41 @@
+# Staging (test) copy on the SAME domain as production — no new DNS record and
+# no new NetFree approval needed.
+#
+#   https://<your-domain>/staging-on    → this browser now sees the TEST copy
+#   https://<your-domain>/staging-off   → back to the real app
+#   https://<your-domain>/staging/...   → Twilio Sandbox webhooks + media for staging
+#
+# Everyone else (and every request without the cookie) keeps reaching
+# production exactly as before.
+#
+# Install, in the PRODUCTION folder:
+#   cp deploy/sites/staging.routes.example deploy/sites/staging.routes
+#   ./deploy/check-caddy.sh && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+# Twilio Sandbox → staging (the /staging prefix is removed before it reaches the app).
+handle_path /staging/* {
+	reverse_proxy staging-app:3000 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+# Switch this browser to the test copy (for 30 days, or until /staging-off).
+handle /staging-on {
+	header Set-Cookie "wweb_env=staging; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
+	redir / 302
+}
+
+handle /staging-off {
+	header Set-Cookie "wweb_env=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+	redir / 302
+}
+
+# A browser holding the switch cookie gets the test copy (pages, API, live updates).
+@staging_cookie header Cookie *wweb_env=staging*
+handle @staging_cookie {
+	reverse_proxy staging-app:3000 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
