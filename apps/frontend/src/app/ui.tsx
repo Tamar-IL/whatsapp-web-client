@@ -108,8 +108,9 @@ export function CloseButton({ onClick, title = 'Close' }: { onClick: () => void;
 }
 
 /**
- * A coloured label tag. With `onRemove`, hovering shows a small ✕ inside the
- * tag that takes the label off (the click never reaches what's underneath).
+ * A coloured label tag. With `onRemove`, hovering shows a small round ✕ on
+ * the tag's top corner, half outside it (the click never reaches what's
+ * underneath).
  */
 export function LabelChip({
   name,
@@ -125,7 +126,7 @@ export function LabelChip({
   return (
     <span
       className={
-        'group/chip inline-flex items-center rounded font-medium text-white ' +
+        'group/chip relative inline-flex items-center rounded font-medium text-white ' +
         (large ? 'px-2 py-0.5 text-xs' : 'px-1.5 py-px text-[10px]')
       }
       style={{ backgroundColor: color }}
@@ -140,9 +141,15 @@ export function LabelChip({
             e.stopPropagation();
             onRemove();
           }}
-          className="-mr-0.5 ml-0 flex w-0 items-center justify-center overflow-hidden rounded-sm opacity-0 transition-all hover:bg-black/20 focus:ml-1 focus:w-3 focus:opacity-100 group-hover/chip:ml-1 group-hover/chip:w-3 group-hover/chip:opacity-100"
+          className={
+            'absolute z-10 flex items-center justify-center rounded-full border border-black/10 bg-white text-ink-muted shadow-sm ' +
+            'pointer-events-none scale-75 opacity-0 transition hover:text-red-600 ' +
+            'focus:pointer-events-auto focus:scale-100 focus:opacity-100 ' +
+            'group-hover/chip:pointer-events-auto group-hover/chip:scale-100 group-hover/chip:opacity-100 ' +
+            (large ? '-right-1.5 -top-1.5 h-4 w-4' : '-right-1.5 -top-1.5 h-3.5 w-3.5')
+          }
         >
-          <X size={large ? 11 : 9} strokeWidth={3} />
+          <X size={large ? 10 : 8} strokeWidth={3} />
         </button>
       )}
     </span>
