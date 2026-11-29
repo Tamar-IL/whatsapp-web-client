@@ -6,7 +6,7 @@
  * forward, retry), AI draft bar, realtime append, mark-read on open, input bar
  * and the contact panel.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAppData } from './AppData';
 import { isWindowFocused, useWindowFocus } from '../lib/useWindowFocus';
@@ -19,8 +19,9 @@ import {
   Archive,
   ArchiveRestore,
   BellRing,
-  Bot,
+  Headset,
   ChevronDown,
+  ChevronUp,
   Copy,
   CornerUpLeft,
   Download,
@@ -39,6 +40,7 @@ import {
   Star,
   StarOff,
   Tag,
+  X,
 } from 'lucide-react';
 import { AiChatPanel } from './AiChatPanel';
 import { RingtonePicker, type SettingsSection } from './SettingsModal';
@@ -71,6 +73,8 @@ export interface ChatMessage {
   reactions?: MessageReaction[];
   isPinned?: boolean;
   isStarred?: boolean;
+  /** Labels put on this message (labels whose type is "messages" or "both"). */
+  labels?: Array<{ id: string; name: string; color: string }>;
   /** null = you; 'ai' | 'away' | 'bulk' | 'forward' otherwise. */
   origin?: string | null;
   errorMessage?: string | null;
@@ -130,8 +134,7 @@ const bySentAt = (a: ChatMessage, b: ChatMessage): number =>
  * A reaction is stored as its own message row, so it arrives both in the history
  * fetch and as a live `message.added` event. Rendering those rows as bubbles
  * would litter the thread with lone emoji, so each is attached to its target
- * instead — except when the target is not loaded (reacted to something older
- * than the current page), where it stays a bubble so the emoji is never lost.
+ * instead. A reaction whose target is not loaded is left out until it is.
  *
  * Two sources are merged: `reactions` computed server-side across all pages, and
  * reaction rows sitting in the loaded list (which is how live ones show up).
@@ -156,7 +159,10 @@ function foldReactions(messages: ChatMessage[]): {
   const loadedIds = new Set(messages.map((m) => m.id));
   const bubbles = messages.filter((m) => {
     if (m.type !== 'reaction') return true;
-    if (!m.reactsToId || !loadedIds.has(m.reactsToId)) return true; // orphan — show it
+    // A reaction to a message that is not on screen is hidden: without the
+    // message it reacts to, a lone emoji tells nothing. It attaches to its
+    // bubble as soon as that message is loaded (scrolling up / jumping).
+    if (!m.reactsToId || !loadedIds.has(m.reactsToId)) return false;
     keep(m.reactsToId, {
       id: m.id,
       emoji: (m.body ?? '').trim(),
@@ -189,8 +195,8 @@ function remaining(closesAt: string | null): string | null {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-const ORIGIN_BADGE: Record<string, { label: string; Icon: typeof Bot }> = {
-  ai: { label: 'AI', Icon: Bot },
+const ORIGIN_BADGE: Record<string, { label: string; Icon: typeof Headset }> = {
+  ai: { label: 'AI', Icon: Headset },
   away: { label: 'Away message', Icon: Moon },
   bulk: { label: 'Bulk send', Icon: Megaphone },
   forward: { label: 'Forwarded', Icon: Forward },
@@ -245,7 +251,8 @@ export function ConversationView({
   const [showLabels, setShowLabels] = useState(false);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [pinned, setPinned] = useState<PinnedItem[]>([]);
-  const [pinIdx, setPinIdx] = useState(0);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const [labelsFor, setLabelsFor] = useState<ChatMessage | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -311,10 +318,7 @@ export function ConversationView({
   const loadPinned = useCallback(() => {
     if (!conversationId) return;
     api<{ pinned: PinnedItem[] }>(`/api/conversations/${conversationId}/pinned`)
-      .then((r) => {
-        setPinned(r.pinned);
-        setPinIdx(0);
-      })
+      .then((r) => setPinned(r.pinned))
       .catch(() => setPinned([]));
   }, [conversationId]);
 
@@ -325,6 +329,7 @@ export function ConversationView({
     setSearchQ('');
     setHits(null);
     setInject(null);
+    setPinsOpen(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -397,7 +402,14 @@ export function ConversationView({
     };
     const onUpdated = (data: { conversationId?: string; payload?: Record<string, unknown> }) => {
       if (data.conversationId !== conversationId || !data.payload) return;
-      const p = data.payload as { messageId: string; status?: string; body?: string; isPinned?: boolean; isStarred?: boolean };
+      const p = data.payload as {
+        messageId: string;
+        status?: string;
+        body?: string;
+        isPinned?: boolean;
+        isStarred?: boolean;
+        labels?: ChatMessage['labels'];
+      };
       setMessages((prev) =>
         prev.map((m) => {
           if (m.id !== p.messageId) return m;
@@ -407,6 +419,7 @@ export function ConversationView({
             ...(p.body !== undefined && { body: p.body }),
             ...(p.isPinned !== undefined && { isPinned: p.isPinned }),
             ...(p.isStarred !== undefined && { isStarred: p.isStarred }),
+            ...(p.labels !== undefined && { labels: p.labels }),
           };
         }),
       );
@@ -492,6 +505,12 @@ export function ConversationView({
     }, 300);
     return () => window.clearTimeout(t);
   }, [searchQ, searchOpen, conversationId, jumpToMessage]);
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setSearchQ('');
+    setHits(null);
+  }
 
   function stepHit(delta: number) {
     if (!hits?.length) return;
@@ -613,7 +632,6 @@ export function ConversationView({
     ? detail.contact.displayName ?? detail.contact.profileName ?? detail.contact.phoneNumber
     : '…';
   const left = detail ? remaining(detail.window.closesAt) : null;
-  const pin = pinned[pinIdx % Math.max(1, pinned.length)];
 
   return (
     <div className="flex h-full">
@@ -673,17 +691,49 @@ export function ConversationView({
                   className="flex items-center gap-1.5 text-xs font-medium text-ink hover:text-brand-primary"
                   title="AI agent settings for this chat"
                 >
-                  <Bot size={16} strokeWidth={1.8} className={detail.ai?.enabled ? 'text-brand-primary' : 'text-ink-muted'} />
+                  <Headset size={16} strokeWidth={1.8} className={detail.ai?.enabled ? 'text-brand-primary' : 'text-ink-muted'} />
                   AI
                 </button>
                 <Toggle checked={Boolean(detail.ai?.enabled)} onChange={(v) => void toggleAi(v)} />
               </div>
             )}
-            {features.searchInChat && (
-              <IconButton title="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
-                <Search size={20} strokeWidth={1.8} />
-              </IconButton>
-            )}
+            {features.searchInChat &&
+              (searchOpen ? (
+                // The search field opens right where the icon is, in the header —
+                // no extra row under it.
+                <div className="mr-1 flex h-8 w-72 items-center gap-1 rounded-full border border-black/10 bg-white pl-3 pr-1 shadow-sm focus-within:border-brand-primary">
+                  <Search size={15} className="shrink-0 text-ink-muted" />
+                  <input
+                    autoFocus
+                    value={searchQ}
+                    onChange={(e) => setSearchQ(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') stepHit(e.shiftKey ? -1 : 1);
+                      if (e.key === 'Escape') closeSearch();
+                    }}
+                    placeholder="Search this chat…"
+                    className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
+                  />
+                  {hits && (
+                    <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
+                      {hits.length ? `${hitIdx + 1}/${hits.length}${hits.length === 100 ? '+' : ''}` : 'None'}
+                    </span>
+                  )}
+                  <SearchStep title="Newer match (Shift+Enter)" disabled={!hits?.length} onClick={() => stepHit(-1)}>
+                    <ChevronUp size={16} strokeWidth={2} />
+                  </SearchStep>
+                  <SearchStep title="Older match (Enter)" disabled={!hits?.length} onClick={() => stepHit(1)}>
+                    <ChevronDown size={16} strokeWidth={2} />
+                  </SearchStep>
+                  <SearchStep title="Close search (Esc)" onClick={closeSearch}>
+                    <X size={15} strokeWidth={2} />
+                  </SearchStep>
+                </div>
+              ) : (
+                <IconButton title="Search in chat" onClick={() => setSearchOpen(true)}>
+                  <Search size={20} strokeWidth={1.8} />
+                </IconButton>
+              ))}
             <Dropdown
               trigger={
                 <IconButton title="Menu">
@@ -692,7 +742,7 @@ export function ConversationView({
               }
               items={[
                 { label: 'Contact info', icon: <Info size={16} />, onClick: () => setShowInfo(true) },
-                { label: 'AI agent', icon: <Bot size={16} />, hidden: !features.aiAgent, onClick: () => setDrawer('ai') },
+                { label: 'AI agent', icon: <Headset size={16} />, hidden: !features.aiAgent, onClick: () => setDrawer('ai') },
                 { label: 'Notification sound', icon: <BellRing size={16} />, onClick: () => setShowRing(true) },
                 {
                   label: detail?.isPinned ? 'Unpin chat' : 'Pin chat',
@@ -730,66 +780,50 @@ export function ConversationView({
           </div>
         </header>
 
-        {/* In-chat search */}
-        {searchOpen && features.searchInChat && (
-          <div className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-1.5">
-            <Search size={16} className="text-ink-muted" />
-            <input
-              autoFocus
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') stepHit(e.shiftKey ? -1 : 1);
-                if (e.key === 'Escape') setSearchOpen(false);
-              }}
-              placeholder="Search this chat…"
-              className="flex-1 bg-transparent text-sm focus:outline-none"
-            />
-            {hits && (
-              <span className="text-xs tabular-nums text-ink-muted">
-                {hits.length ? `${hitIdx + 1} / ${hits.length}${hits.length === 100 ? '+' : ''}` : 'No results'}
+        {/* Pinned messages: a collapsible list, each item a link to its message */}
+        {features.pinMessages && pinned.length > 0 && (
+          <div className="border-b border-black/10 bg-white text-sm">
+            <button
+              type="button"
+              onClick={() => setPinsOpen((o) => !o)}
+              aria-expanded={pinsOpen}
+              className="flex w-full items-center gap-2 px-4 py-1.5 text-left text-ink-muted hover:bg-black/[0.03]"
+            >
+              <Pin size={14} className="shrink-0" />
+              <span className="flex-1 text-xs font-medium">
+                {pinned.length === 1 ? '1 pinned message' : `${pinned.length} pinned messages`}
               </span>
+              <ChevronDown size={16} className={'shrink-0 transition-transform ' + (pinsOpen ? 'rotate-180' : '')} />
+            </button>
+            {pinsOpen && (
+              <ul className="scroll-thin max-h-56 overflow-y-auto border-t border-black/[0.06] py-1">
+                {pinned.map((p) => (
+                  <li key={p.id} className="group flex items-center gap-2 px-4 hover:bg-black/[0.03]">
+                    <a
+                      href={`#msg-${p.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void jumpToMessage(p.id);
+                      }}
+                      dir="auto"
+                      className="min-w-0 flex-1 truncate py-1.5 text-brand-link hover:underline"
+                      title="Go to this message"
+                    >
+                      {p.body?.replace(/\s+/g, ' ') || (p.mediaName ? `📎 ${p.mediaName}` : `[${p.type}]`)}
+                    </a>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-full p-1 text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 group-hover:opacity-100"
+                      onClick={() => void flagMessage({ id: p.id } as ChatMessage, { isPinned: false })}
+                      title="Unpin"
+                      aria-label="Unpin"
+                    >
+                      <PinOff size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-            <button type="button" title="Newer" onClick={() => stepHit(-1)} className="px-1 text-ink-muted hover:text-ink" disabled={!hits?.length}>
-              ▲
-            </button>
-            <button type="button" title="Older" onClick={() => stepHit(1)} className="px-1 text-ink-muted hover:text-ink" disabled={!hits?.length}>
-              ▼
-            </button>
-            <button type="button" onClick={() => setSearchOpen(false)} className="px-1 text-lg leading-none text-ink-muted hover:text-red-600" title="Close search">
-              ×
-            </button>
-          </div>
-        )}
-
-        {/* Pinned messages bar */}
-        {features.pinMessages && pin && (
-          <div className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-1.5 text-sm">
-            <div className="flex flex-col gap-0.5" title={`${pinned.length} pinned`}>
-              {pinned.slice(0, 4).map((p, i) => (
-                <span key={p.id} className={'h-1.5 w-0.5 rounded ' + (i === pinIdx % pinned.length ? 'bg-brand-link' : 'bg-gray-300')} />
-              ))}
-            </div>
-            <Pin size={15} className="shrink-0 text-ink-muted" />
-            <button
-              type="button"
-              className="min-w-0 flex-1 truncate text-left text-ink hover:text-brand-primary"
-              onClick={() => {
-                void jumpToMessage(pin.id);
-                setPinIdx((i) => (i + 1) % pinned.length);
-              }}
-              title={pinned.length > 1 ? 'Go to message (click again for the next pinned one)' : 'Go to message'}
-            >
-              {pin.body?.replace(/\s+/g, ' ') || (pin.mediaName ? `📎 ${pin.mediaName}` : `[${pin.type}]`)}
-            </button>
-            <button
-              type="button"
-              className="shrink-0 text-xs text-ink-muted hover:text-red-600"
-              onClick={() => void flagMessage({ id: pin.id } as ChatMessage, { isPinned: false })}
-              title="Unpin"
-            >
-              Unpin
-            </button>
           </div>
         )}
 
@@ -829,6 +863,7 @@ export function ConversationView({
                     searchTerm={searchOpen ? searchQ.trim() : ''}
                     onFlag={(b) => void flagMessage(m, b)}
                     onForward={() => setForwarding(m)}
+                    onLabels={() => setLabelsFor(m)}
                     onRetry={() => void retry(m)}
                     onCopy={() => void copyText(m.body ?? '').then((ok) => toast(ok ? 'Copied' : 'Could not copy', ok ? 'ok' : 'error'))}
                   />
@@ -913,6 +948,14 @@ export function ConversationView({
       {showLabels && detail && (
         <LabelPicker conversationId={detail.id} selected={detail.labels.map((l) => l.id)} onClose={() => setShowLabels(false)} onSaved={loadDetail} />
       )}
+      {labelsFor && (
+        <LabelPicker
+          messageId={labelsFor.id}
+          selected={(labelsFor.labels ?? []).map((l) => l.id)}
+          onClose={() => setLabelsFor(null)}
+          onSavedLabels={(labels) => setMessages((prev) => prev.map((x) => (x.id === labelsFor.id ? { ...x, labels } : x)))}
+        />
+      )}
       {forwarding && <ForwardModal message={forwarding} onClose={() => setForwarding(null)} />}
 
       {/* Image lightbox */}
@@ -946,6 +989,22 @@ export function ConversationView({
         </div>
       )}
     </div>
+  );
+}
+
+/** Small round button inside the header search field (newer / older / close). */
+function SearchStep({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-black/5 hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -991,6 +1050,7 @@ function Bubble({
   searchTerm,
   onFlag,
   onForward,
+  onLabels,
   onRetry,
   onCopy,
 }: {
@@ -1003,24 +1063,13 @@ function Bubble({
   searchTerm: string;
   onFlag: (b: { isPinned?: boolean; isStarred?: boolean }) => void;
   onForward: () => void;
+  onLabels: () => void;
   onRetry: () => void;
   onCopy: () => void;
 }) {
   const { features } = useAppData();
   const outbound = message.direction === 'outbound';
   const time = new Date(message.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-  // A reaction whose target never loaded. Shown plainly so it is never lost.
-  if (message.type === 'reaction') {
-    return (
-      <div className={'flex ' + (outbound ? 'justify-end' : 'justify-start')}>
-        <div className="my-1 flex items-center gap-1.5 rounded-full bg-black/5 px-2.5 py-1 text-xs text-ink-muted">
-          <span className="text-base leading-none">{message.body || '🚫'}</span>
-          <span>{message.body ? 'הגיב/ה להודעה קודמת' : 'הסיר/ה תגובה'}</span>
-        </div>
-      </div>
-    );
-  }
 
   const canRetry = features.retryFailed && outbound && message.status === 'failed' && message.errorMessage !== 'retried';
   const canForward = features.forward && (Boolean(message.body?.trim()) || message.hasMedia);
@@ -1056,6 +1105,7 @@ function Bubble({
           onClick: () => onFlag({ isPinned: !message.isPinned }),
         },
         { label: 'Forward', icon: <Forward size={16} />, hidden: !canForward, onClick: onForward },
+        { label: 'Labels…', icon: <Tag size={16} />, hidden: !features.labels, onClick: onLabels },
         { label: 'Retry sending', icon: <RotateCw size={16} />, hidden: !canRetry, onClick: onRetry },
       ]}
     />
@@ -1108,6 +1158,15 @@ function Bubble({
               {message.replyTo.body ?? `[${message.replyTo.type}]`}
             </div>
           </button>
+        )}
+        {features.labels && message.labels && message.labels.length > 0 && (
+          <div className="mb-1 flex flex-wrap gap-1 pr-5">
+            {message.labels.map((l) => (
+              <span key={l.id} className="rounded px-1.5 py-px text-[10px] font-medium text-white" style={{ backgroundColor: l.color }}>
+                {l.name}
+              </span>
+            ))}
+          </div>
         )}
         {message.hasMedia && message.mediaUrl && (
           <MediaContent message={message} onOpenImage={onOpenImage} />

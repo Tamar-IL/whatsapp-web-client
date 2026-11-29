@@ -62,8 +62,19 @@ export interface Label {
   name: string;
   color: string;
   sortOrder: number;
+  /** What it can be put on. Older labels are chat labels. */
+  scope?: LabelScope;
+  /** Chats carrying it. */
   count?: number;
+  /** Messages carrying it. */
+  messageCount?: number;
 }
+
+export type LabelScope = 'chat' | 'message' | 'both';
+
+/** Can this label go on a chat / on a message? */
+export const labelFits = (l: Pick<Label, 'scope'>, target: 'chat' | 'message') =>
+  (l.scope ?? 'chat') === 'both' || (l.scope ?? 'chat') === target;
 
 export interface SavedReply {
   id: string;

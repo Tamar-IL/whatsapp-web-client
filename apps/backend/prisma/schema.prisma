@@ -173,6 +173,7 @@ model Message {
   conversation Conversation @relation(fields: [conversationId], references: [id])
   reactsTo     Message?     @relation("ReactsTo", fields: [reactsToId], references: [id])
   reactions    Message[]    @relation("ReactsTo")
+  labels       MessageLabel[]
 
   @@index([conversationId, sentAt(sort: Desc)])
   @@index([conversationId, createdAt])
@@ -300,11 +301,27 @@ model Label {
   name      String   @unique
   color     String   @default("#128C7E")
   sortOrder Int      @default(0)
+  /// What the label can be put on: 'chat' | 'message' | 'both'.
+  scope     String   @default("chat")
   createdAt DateTime @default(now())
 
   conversations ConversationLabel[]
+  messages      MessageLabel[]
 
   @@map("labels")
+}
+
+model MessageLabel {
+  messageId String
+  labelId   String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  label   Label   @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, labelId])
+  @@index([labelId])
+  @@map("message_labels")
 }
 
 model ConversationLabel {

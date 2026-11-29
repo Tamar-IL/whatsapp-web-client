@@ -34,7 +34,12 @@ async function sendersApi(method: 'get' | 'post', uri: string, data?: object) {
     logger.error({ err }, 'Twilio Senders API unreachable');
     throw new ApiError(502, 'TWILIO_UNREACHABLE', 'Could not reach Twilio. Try again.');
   }
-  const body = (typeof res.body === 'string' ? JSON.parse(res.body || 'null') : res.body) as Record<string, unknown> | null;
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (typeof res.body === 'string' ? JSON.parse(res.body || 'null') : res.body) as Record<string, unknown> | null;
+  } catch {
+    body = null; // an empty or non-JSON answer (e.g. 202 Accepted) is not an error by itself
+  }
   if (res.statusCode >= 300) {
     logger.warn({ status: res.statusCode, body }, 'Twilio Senders API rejected request');
     throw new ApiError(
@@ -69,21 +74,44 @@ async function findSender(): Promise<SenderRow> {
   return me;
 }
 
+/**
+ * What Twilio answers to an update is not always a full sender record: it can
+ * be empty, still "updating", or carry only part of the profile. Showing that
+ * as-is left the page with no sender id and no fields, and the settings
+ * screen crashed to a blank page. So the answer is laid over the record we
+ * already had, plus what we just sent, and every field is always filled.
+ */
+function merged(before: SenderRow, after: SenderRow | null, sent: Record<string, unknown>): SenderRow {
+  const a = after && typeof after === 'object' ? after : null;
+  return {
+    sid: a?.sid ?? before.sid,
+    sender_id: a?.sender_id ?? before.sender_id,
+    status: a?.status ?? before.status,
+    profile: { ...(before.profile ?? {}), ...sent, ...(a?.profile && typeof a.profile === 'object' ? a.profile : {}) },
+  };
+}
+
 function toOut(s: SenderRow) {
   const p = (s.profile ?? {}) as Record<string, unknown>;
-  const list = <T,>(v: unknown, key: string) =>
-    Array.isArray(v) ? (v as Array<Record<string, unknown>>).map((x) => String(x[key] ?? '')).filter(Boolean) : ([] as T[]);
+  // Twilio sends [{ email, label }] but older records hold plain strings.
+  const list = (v: unknown, key: string): string[] =>
+    Array.isArray(v)
+      ? v
+          .map((x) => (typeof x === 'string' ? x : x && typeof x === 'object' ? String((x as Record<string, unknown>)[key] ?? '') : ''))
+          .filter(Boolean)
+      : [];
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
   return {
-    senderId: s.sender_id,
+    senderId: text(s.sender_id) || env.TWILIO_WHATSAPP_SENDER,
     status: s.status ?? null,
-    name: (p.name as string) ?? '',
-    about: (p.about as string) ?? '',
-    description: (p.description as string) ?? '',
-    address: (p.address as string) ?? '',
-    vertical: (p.vertical as string) ?? '',
-    logoUrl: (p.logo_url as string) ?? '',
-    emails: list<string>(p.emails, 'email'),
-    websites: list<string>(p.websites, 'website'),
+    name: text(p.name),
+    about: text(p.about),
+    description: text(p.description),
+    address: text(p.address),
+    vertical: text(p.vertical),
+    logoUrl: text(p.logo_url),
+    emails: list(p.emails, 'email'),
+    websites: list(p.websites, 'website'),
   };
 }
 
@@ -120,7 +148,7 @@ profileRouter.patch(
     if (p.emails) profile.emails = p.emails.map((email, i) => ({ email, label: i === 0 ? 'Email' : `Email ${i + 1}` }));
     if (p.websites) profile.websites = p.websites.map((website, i) => ({ website, label: i === 0 ? 'Website' : `Website ${i + 1}` }));
     const updated = (await sendersApi('post', `${SENDERS}/${sender.sid}`, { profile })) as SenderRow | null;
-    res.json({ profile: toOut(updated ?? sender) });
+    res.json({ profile: toOut(merged(sender, updated, profile)) });
   }),
 );
 
@@ -142,6 +170,6 @@ profileRouter.post(
     // Meta fetches the photo asynchronously, so the link stays valid for a week.
     const url = `${mediaPublicBaseUrl()}/public/media/${signMediaToken(key, 7 * 24 * 3600 * 1000)}`;
     const updated = (await sendersApi('post', `${SENDERS}/${sender.sid}`, { profile: { logo_url: url } })) as SenderRow | null;
-    res.json({ profile: toOut(updated ?? sender) });
+    res.json({ profile: toOut(merged(sender, updated, { logo_url: url })) });
   }),
 );

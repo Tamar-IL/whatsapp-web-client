@@ -5,10 +5,10 @@
  * Nothing here is sent to customers.
  */
 import { useEffect, useRef, useState } from 'react';
-import { History, Plus, SendHorizontal, Sparkles, Trash2 } from 'lucide-react';
+import { History, MessageCircleQuestion, Plus, SendHorizontal, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAppData } from './AppData';
-import { CloseButton, formatWhen } from './ui';
+import { CloseButton, formatWhen, Select } from './ui';
 
 interface Msg {
   role: 'user' | 'assistant';
@@ -120,7 +120,7 @@ export function AskAiPanel({ conversationId, onClose }: { conversationId: string
   return (
     <aside className="flex w-[400px] shrink-0 flex-col border-l border-black/10 bg-[#f0f2f5]">
       <header className="flex h-[52px] items-center gap-2 border-b border-black/10 bg-[#f0f2f5] px-3">
-        <Sparkles size={18} className="text-brand-link" />
+        <MessageCircleQuestion size={18} className="text-brand-link" />
         <span className="flex-1 truncate font-medium text-ink">{view === 'history' ? 'AI sessions' : session?.title ?? 'Ask AI'}</span>
         <button type="button" title="New session" onClick={newSession} className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted hover:bg-black/5 hover:text-ink">
           <Plus size={19} />
@@ -164,18 +164,15 @@ export function AskAiPanel({ conversationId, onClose }: { conversationId: string
         <>
           <div className="flex items-center gap-2 border-b border-black/10 bg-white px-3 py-2 text-xs text-ink-muted">
             <span>Model</span>
-            <select
-              value={model}
-              onChange={(e) => void changeModel(e.target.value)}
-              className="min-w-0 flex-1 rounded-md border border-black/10 bg-white px-2 py-1 text-xs text-ink focus:border-brand-primary focus:outline-none"
-            >
-              <option value="">Default ({defaultModel})</option>
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            <div className="min-w-0 flex-1">
+              <Select
+                compact
+                ariaLabel="Model"
+                value={model}
+                onChange={(v) => void changeModel(v)}
+                options={[{ value: '', label: `Default (${defaultModel})` }, ...models.filter(Boolean).map((m) => ({ value: m, label: m }))]}
+              />
+            </div>
           </div>
           {conversationId && (
             <label className="flex items-center gap-2 border-b border-black/10 bg-white px-3 py-2 text-xs text-ink-muted">

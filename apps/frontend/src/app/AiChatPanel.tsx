@@ -5,10 +5,10 @@
  * use, when it is active, and a "test answer" button.
  */
 import { useEffect, useState } from 'react';
-import { Bot, FlaskConical, Info } from 'lucide-react';
+import { Headset, FlaskConical, Info } from 'lucide-react';
 import { api } from '../api/client';
 import { useAppData } from './AppData';
-import { CloseButton, ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Segmented, Toggle, inputCls, toLocalInput } from './ui';
+import { CloseButton, ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Segmented, Toggle, inputCls, toLocalInput, Select } from './ui';
 
 export interface AiConfig {
   enabled: boolean;
@@ -176,7 +176,7 @@ export function AiChatPanel({
           <section className="bg-white px-5 py-4">
             <div className="flex items-center gap-3">
               <span className={'flex h-10 w-10 items-center justify-center rounded-full ' + (cfg.enabled && !blocked ? 'bg-brand-action/15 text-brand-primary' : 'bg-black/5 text-ink-muted')}>
-                <Bot size={22} strokeWidth={1.8} />
+                <Headset size={22} strokeWidth={1.8} />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-[15px] text-ink">{cfg.enabled ? 'On in this chat' : 'Off in this chat'}</div>
@@ -223,14 +223,11 @@ export function AiChatPanel({
               <textarea value={cfg.customerInfo} onChange={(e) => set('customerInfo', e.target.value)} rows={3} className={inputCls + ' resize-y'} dir="auto" />
             </Field>
             <Field label="Model">
-              <select value={cfg.model ?? ''} onChange={(e) => set('model', e.target.value || null)} className={inputCls}>
-                <option value="">Default ({settings?.ai.model})</option>
-                {models.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+              <Select
+                value={cfg.model ?? ''}
+                onChange={(v) => set('model', v || null)}
+                options={[{ value: '', label: `Default (${settings?.ai.model ?? ''})` }, ...models.filter(Boolean).map((m) => ({ value: m, label: m }))]}
+              />
             </Field>
           </section>
 
@@ -324,11 +321,15 @@ export function AiChatPanel({
               </div>
             )}
             <Field label="Business hours">
-              <select value={cfg.useBusinessHours} onChange={(e) => set('useBusinessHours', e.target.value as AiConfig['useBusinessHours'])} className={inputCls}>
-                <option value="any">Any time</option>
-                <option value="outside">Only outside business hours</option>
-                <option value="inside">Only during business hours</option>
-              </select>
+              <Select
+                value={cfg.useBusinessHours}
+                onChange={(v) => set('useBusinessHours', v)}
+                options={[
+                  { value: 'any' as AiConfig['useBusinessHours'], label: 'Any time' },
+                  { value: 'outside' as AiConfig['useBusinessHours'], label: 'Only outside business hours' },
+                  { value: 'inside' as AiConfig['useBusinessHours'], label: 'Only during business hours' },
+                ]}
+              />
             </Field>
             <Field label="Max AI replies per 24 hours" hint="Empty = no limit">
               <input

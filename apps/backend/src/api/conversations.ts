@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { asyncHandler } from '../lib/asyncHandler';
 import { prisma } from '../db/prisma';
@@ -191,7 +192,11 @@ conversationsRouter.put(
     const id = req.params.id!;
     const parsed = z.object({ labelIds: z.array(z.string()).max(50) }).safeParse(req.body);
     if (!parsed.success) throw new ApiError(400, 'BAD_INPUT', 'Invalid labels.');
-    const valid = await prisma.label.findMany({ where: { id: { in: parsed.data.labelIds } }, select: { id: true } });
+    // Only labels meant for chats ('chat' or 'both') can go on a chat.
+    const valid = await prisma.label.findMany({
+      where: { id: { in: parsed.data.labelIds }, scope: { in: ['chat', 'both'] } },
+      select: { id: true },
+    });
     await withOutbox(async (tx, emit) => {
       await tx.conversationLabel.deleteMany({ where: { conversationId: id } });
       if (valid.length) {
@@ -300,6 +305,11 @@ h1{font-size:18px;margin:0 0 4px}p.s{color:#667781;font-size:12px;margin:0 0 16p
   }),
 );
 
+/** Labels put on each message (a message label is shown on its bubble). */
+const messageLabelsInclude = {
+  labels: { include: { label: true }, orderBy: { createdAt: 'asc' } },
+} satisfies Prisma.MessageInclude;
+
 /**
  * GET /api/conversations/:id/messages — reverse-chrono pagination via `before`.
  * Response is chronological (oldest → newest).
@@ -345,12 +355,14 @@ conversationsRouter.get(
         },
         orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
         take: 3000,
+        include: messageLabelsInclude,
       });
     } else {
       messages = await prisma.message.findMany({
         where: { conversationId: id, ...cursor },
         orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
         take: limit,
+        include: messageLabelsInclude,
       });
     }
 
@@ -427,6 +439,7 @@ conversationsRouter.get(
           isPinned: m.isPinned,
           isStarred: m.isStarred,
           origin: m.origin,
+          labels: m.labels.map((l) => ({ id: l.label.id, name: l.label.name, color: l.label.color })),
         };
       }),
     });

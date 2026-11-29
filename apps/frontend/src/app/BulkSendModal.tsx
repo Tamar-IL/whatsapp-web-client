@@ -8,7 +8,7 @@ import { useAppData } from './AppData';
 import { useRealtime } from './RealtimeProvider';
 import { displayName, type ConversationListItem } from './ChatList';
 import type { Template } from './TemplateManager';
-import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, formatWhen, inputCls } from './ui';
+import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, formatWhen, inputCls, Select } from './ui';
 
 interface Campaign {
   id: string;
@@ -170,21 +170,15 @@ function NewCampaign({ onClose, onBack, onCreated }: { onClose: () => void; onBa
             <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="e.g. Holiday hours notice" />
           </Field>
           <Field label="Template (approved only)">
-            <select
+            <Select
               value={tplSid}
-              onChange={(e) => {
-                setTplSid(e.target.value);
+              onChange={(v) => {
+                setTplSid(v);
                 setVars({});
               }}
-              className={inputCls}
-            >
-              <option value="">— choose —</option>
-              {templates?.map((t) => (
-                <option key={t.sid} value={t.sid}>
-                  {t.friendlyName} ({t.language})
-                </option>
-              ))}
-            </select>
+              placeholder="— choose —"
+              options={(templates ?? []).map((t) => ({ value: t.sid, label: `${t.friendlyName} (${t.language})` }))}
+            />
           </Field>
           {templates && templates.length === 0 && <InfoNote tone="warn">No approved templates yet. Create one in Templates.</InfoNote>}
           {tpl && tpl.variables.length > 0 && (
@@ -212,14 +206,16 @@ function NewCampaign({ onClose, onBack, onCreated }: { onClose: () => void; onBa
           <div className="mb-2 flex gap-2">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={inputCls} />
             {features.labels && labels.length > 0 && (
-              <select value={labelId} onChange={(e) => setLabelId(e.target.value)} className={inputCls + ' w-36'}>
-                <option value="">All labels</option>
-                {labels.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+              <div className="w-36 shrink-0">
+                <Select
+                  value={labelId}
+                  onChange={setLabelId}
+                  options={[
+                    { value: '', label: 'All labels' },
+                    ...labels.filter((l) => l.scope !== 'message').map((l) => ({ value: l.id, label: l.name })),
+                  ]}
+                />
+              </div>
             )}
           </div>
           <div className="mb-1 flex items-center justify-between text-xs text-ink-muted">

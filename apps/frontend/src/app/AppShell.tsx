@@ -1,5 +1,5 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, FileText, LogOut, Megaphone, MessageCircle, Settings as SettingsIcon, Sparkles, Star, X } from 'lucide-react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, FileText, LogOut, Megaphone, MessageCircle, MessageCircleQuestion, Settings as SettingsIcon, Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ChatList } from './ChatList';
@@ -11,7 +11,7 @@ import { TemplateManager } from './TemplateManager';
 import { BulkSendModal } from './BulkSendModal';
 import { StarredList } from './StarredModal';
 import { AskAiPanel } from './AskAiPanel';
-import { PageHost } from './ui';
+import { ErrorBoundary, PageHost } from './ui';
 import { isWindowFocused } from '../lib/useWindowFocus';
 import { isNotificationMuted, playMessageDing, setNotificationMuted } from '../lib/sound';
 
@@ -46,6 +46,7 @@ function Layout() {
   const [askOpen, setAskOpen] = useState(false);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = main === 'chat' ? selectedId : null;
+  const { width: leftWidth, startDrag, resetWidth, dragging } = useResizableWidth();
 
   useEffect(() => {
     if (!socket) return;
@@ -121,7 +122,7 @@ function Layout() {
           )}
           {features.aiAgent && (
             <RailButton label="Ask AI" active={askOpen} onClick={() => setAskOpen((v) => !v)}>
-              <Sparkles {...HI} />
+              <MessageCircleQuestion {...HI} />
             </RailButton>
           )}
           {features.templateManager && (
@@ -146,14 +147,43 @@ function Layout() {
           </RailButton>
         </nav>
         {/* Left column: chat list, or a side bar (settings, starred) in its place */}
-        <aside data-note-anchor="left-column" className="flex w-[360px] shrink-0 flex-col border-r border-gray-200 bg-chat-list">
+        <aside
+          data-note-anchor="left-column"
+          style={{ width: leftWidth }}
+          className="relative flex shrink-0 flex-col border-r border-gray-200 bg-chat-list"
+        >
+          {/* Drag the edge to make the panel wider or narrower; double-click resets it. */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize panel"
+            title="Drag to resize · double-click to reset"
+            onPointerDown={startDrag}
+            onDoubleClick={resetWidth}
+            className={
+              'group absolute -right-1.5 top-0 z-20 flex h-full w-3 cursor-col-resize justify-center'
+            }
+          >
+            <span className={'h-full w-0.5 transition ' + (dragging ? 'bg-brand-link' : 'bg-transparent group-hover:bg-brand-link/50')} />
+          </div>
           <header className="flex h-[52px] shrink-0 items-center gap-3 bg-brand-primary px-4 text-white">
             <span className="flex-1 truncate text-[15px] font-medium">
               {side === 'settings' ? 'Settings' : side === 'starred' ? 'Starred messages' : 'Chats'}
             </span>
             {side === 'chats' && <span className="truncate text-xs text-white/75">{user?.email}</span>}
           </header>
-          {side === 'chats' && <ChatList selectedId={main === 'chat' ? selectedId : null} onSelect={openChat} />}
+          <ErrorBoundary resetKey={side} label="The list hit a problem.">
+          {side === 'chats' && (
+            <ChatList
+              selectedId={main === 'chat' ? selectedId : null}
+              onSelect={openChat}
+              onOpenMessage={(conversationId, messageId) => {
+                setMain('chat');
+                setSelectedId(conversationId);
+                setJumpTo(messageId);
+              }}
+            />
+          )}
           {side === 'settings' && (
             <SettingsNav
               active={main === 'settings' ? section : null}
@@ -172,10 +202,12 @@ function Layout() {
               }}
             />
           )}
+          </ErrorBoundary>
         </aside>
 
         {/* Main area */}
         <main data-note-anchor="main-area" className="min-w-0 flex-1 chat-canvas">
+          <ErrorBoundary resetKey={`${main}:${section ?? ''}:${selectedId ?? ''}`}>
           {main === 'chat' && (
             <ConversationView
               conversationId={selectedId}
@@ -202,6 +234,7 @@ function Layout() {
               </PageHost>
             </div>
           )}
+          </ErrorBoundary>
         </main>
 
         {/* Ask AI side bar */}
@@ -209,6 +242,65 @@ function Layout() {
       </div>
     </div>
   );
+}
+
+const LEFT_WIDTH_KEY = 'wweb.leftWidth';
+const LEFT_DEFAULT = 360;
+const LEFT_MIN = 280;
+const LEFT_MAX = 640;
+
+const clampWidth = (w: number) => Math.round(Math.min(LEFT_MAX, Math.max(LEFT_MIN, w)));
+
+/** Width of the left panel, changed by dragging its edge and remembered in this browser. */
+function useResizableWidth() {
+  const [width, setWidth] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem(LEFT_WIDTH_KEY));
+      return v ? clampWidth(v) : LEFT_DEFAULT;
+    } catch {
+      return LEFT_DEFAULT;
+    }
+  });
+  const [dragging, setDragging] = useState(false);
+
+  const remember = (w: number) => {
+    try {
+      localStorage.setItem(LEFT_WIDTH_KEY, String(w));
+    } catch {
+      /* private mode — the width just isn't remembered */
+    }
+  };
+
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    let last = startW;
+    setDragging(true);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev: PointerEvent) => {
+      last = clampWidth(startW + ev.clientX - startX);
+      setWidth(last);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      setDragging(false);
+      remember(last);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const resetWidth = () => {
+    setWidth(LEFT_DEFAULT);
+    remember(LEFT_DEFAULT);
+  };
+
+  return { width, startDrag, resetWidth, dragging };
 }
 
 /** One item of the left side bar: icon with its name underneath. */

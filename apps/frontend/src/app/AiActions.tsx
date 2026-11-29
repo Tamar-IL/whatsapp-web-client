@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAppData } from './AppData';
 import { useRealtime } from './RealtimeProvider';
-import { ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Toggle, inputCls } from './ui';
+import { ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Toggle, inputCls, Select } from './ui';
 
 const MASK = '••••••••';
 
@@ -242,11 +242,11 @@ function ActionEditor({ draft: initial, onDone }: { draft: Draft; onDone: () => 
         <>
           <div className="grid grid-cols-[110px_1fr] gap-2">
             <Field label="Method">
-              <select value={d.config.method} onChange={(e) => setCfg({ method: e.target.value as Draft['config']['method'] })} className={inputCls}>
-                {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
+              <Select
+                value={(d.config.method ?? 'GET') as NonNullable<Draft['config']['method']>}
+                onChange={(v) => setCfg({ method: v })}
+                options={(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => ({ value: m, label: m }))}
+              />
             </Field>
             <Field label="URL" hint="Use {name} for parameters, e.g. …/orders/{order_number}">
               <input value={d.config.url ?? ''} onChange={(e) => setCfg({ url: e.target.value })} className={inputCls} dir="ltr" />
@@ -328,11 +328,17 @@ function ActionEditor({ draft: initial, onDone }: { draft: Draft; onDone: () => 
       <div className="mt-4 rounded-xl border border-gray-200 p-3">
         <div className="mb-2 text-xs font-medium text-ink-muted">Test it now (saves first)</div>
         {isMl ? (
-          <select value={testFn || `${d.name}__campaigns`} onChange={(e) => setTestFn(e.target.value)} className={inputCls + ' mb-2'}>
-            <option value={`${d.name}__campaigns`}>Recent campaigns + open rates</option>
-            <option value={`${d.name}__groups`}>Groups</option>
-            <option value={`${d.name}__subscriber`}>Find subscriber (email)</option>
-          </select>
+          <div className="mb-2">
+            <Select
+              value={testFn || `${d.name}__campaigns`}
+              onChange={setTestFn}
+              options={[
+                { value: `${d.name}__campaigns`, label: 'Recent campaigns + open rates' },
+                { value: `${d.name}__groups`, label: 'Groups' },
+                { value: `${d.name}__subscriber`, label: 'Find subscriber (email)' },
+              ]}
+            />
+          </div>
         ) : null}
         {(isMl ? (testFn === `${d.name}__subscriber` ? [{ name: 'email', description: 'email' }] : []) : params.filter((p) => p.name)).map((p) => (
           <input
