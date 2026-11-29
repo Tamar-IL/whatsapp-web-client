@@ -5,7 +5,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Star } from 'lucide-react';
 import { api } from '../api/client';
-import { Avatar } from './Avatar';
 import { formatWhen } from './ui';
 
 interface StarredItem {
@@ -83,7 +82,6 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
               aria-expanded={open}
               className="sticky top-0 z-[1] flex w-full items-center gap-3 bg-[#f7f8f8] px-4 py-2 text-left hover:bg-[#f0f2f5]"
             >
-              <Avatar size={32} />
               <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{g.contactName}</span>
               <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] tabular-nums text-ink-muted">{g.items.length}</span>
               <ChevronDown size={18} className={'shrink-0 text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
@@ -92,7 +90,7 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
               <ul>
                 {g.items.map((m) => (
                   <li key={m.id} className="group border-t border-black/[0.04] hover:bg-[#f5f6f6]">
-                    <button type="button" className="block w-full pl-[60px] pr-4 pt-2.5 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
+                    <button type="button" className="block w-full pl-6 pr-4 pt-2.5 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
                       <div className="flex items-center justify-between text-xs text-ink-muted">
                         <span>{m.direction === 'outbound' ? 'You' : g.contactName}</span>
                         <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
@@ -104,7 +102,7 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
                     <button
                       type="button"
                       onClick={() => void unstar(m.id)}
-                      className="mb-2 ml-[60px] mt-1 flex items-center gap-1 text-[11px] text-ink-muted opacity-0 transition hover:text-red-600 group-hover:opacity-100"
+                      className="mb-2 ml-6 mt-1 flex items-center gap-1 text-[11px] text-ink-muted opacity-0 transition hover:text-red-600 group-hover:opacity-100"
                     >
                       <Star size={11} /> Unstar
                     </button>

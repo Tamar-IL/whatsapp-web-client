@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAppData } from './AppData';
-import { Avatar } from './Avatar';
 import { LabelPicker } from './LabelPicker';
 import { BellRing, Headset, ChevronRight } from 'lucide-react';
 import { CloseButton, ErrorNote, Field, PrimaryButton, Toggle, inputCls } from './ui';
@@ -90,8 +89,7 @@ export function ContactPanel({
       <div className="scroll-thin flex-1 overflow-y-auto">
         {/* Identity */}
         <section className="flex flex-col items-center bg-white px-6 py-5">
-          <Avatar size={120} />
-          <div className="mt-3 text-lg text-ink">{shownName}</div>
+          <div className="text-lg text-ink">{shownName}</div>
           <div className="text-sm text-ink-muted" dir="ltr">
             {c.phoneNumber}
           </div>

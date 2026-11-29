@@ -8,7 +8,6 @@ import { api } from '../api/client';
 import { useRealtime } from './RealtimeProvider';
 import { useAppData } from './AppData';
 import { useWindowFocus } from '../lib/useWindowFocus';
-import { Avatar } from './Avatar';
 import { Dropdown, formatWhen } from './ui';
 import { labelFits } from './AppData';
 import {
@@ -532,16 +531,10 @@ function ChatRow({
       data-chat-id={c.id}
       onClick={onSelect}
       className={
-        'group flex cursor-pointer items-center gap-3 border-b border-gray-100 px-3 py-2.5 hover:bg-gray-50 ' +
+        'group flex cursor-pointer items-center gap-3 border-b border-gray-100 px-4 py-2.5 hover:bg-gray-50 ' +
         (selected ? 'bg-gray-100' : '')
       }
     >
-      <Avatar
-        contactId={c.contact.id}
-        name={name}
-        phone={c.contact.phoneNumber}
-        size={46}
-      />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className={'truncate text-ink ' + (unread ? 'font-semibold' : 'font-medium')}>{name}</span>

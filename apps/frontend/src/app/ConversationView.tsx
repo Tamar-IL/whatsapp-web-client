@@ -10,7 +10,6 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { api, ApiError } from '../api/client';
 import { useAppData } from './AppData';
 import { isWindowFocused, useWindowFocus } from '../lib/useWindowFocus';
-import { Avatar } from './Avatar';
 import { ContactPanel, type ConversationDetail } from './ContactPanel';
 import { ForwardModal } from './ForwardModal';
 import { LabelPicker } from './LabelPicker';
@@ -637,18 +636,8 @@ export function ConversationView({
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header */}
-        <header data-note-anchor="chat-header" className="flex items-center justify-between gap-3 border-b border-black/10 bg-[#f0f2f5] px-4 py-2">
+        <header data-note-anchor="chat-header" className="flex min-h-[56px] items-center justify-between gap-3 border-b border-black/10 bg-[#f0f2f5] px-4 py-2">
           <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => setShowInfo(true)} title="Contact info">
-            {detail ? (
-              <Avatar
-                contactId={detail.contact.id}
-                name={title}
-                phone={detail.contact.phoneNumber}
-                size={40}
-              />
-            ) : (
-              <div className="h-10 w-10 rounded-full bg-gray-300" />
-            )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 truncate font-medium text-ink">
                 {title}
@@ -697,6 +686,18 @@ export function ConversationView({
                 <Toggle checked={Boolean(detail.ai?.enabled)} onChange={(v) => void toggleAi(v)} />
               </div>
             )}
+            {features.pinMessages && pinned.length > 0 && (
+              <PinnedMenu
+                pinned={pinned}
+                open={pinsOpen}
+                setOpen={setPinsOpen}
+                onGo={(id) => {
+                  setPinsOpen(false);
+                  void jumpToMessage(id);
+                }}
+                onUnpin={(id) => void flagMessage({ id } as ChatMessage, { isPinned: false })}
+              />
+            )}
             {features.searchInChat &&
               (searchOpen ? (
                 // The search field opens right where the icon is, in the header —
@@ -731,13 +732,13 @@ export function ConversationView({
                 </div>
               ) : (
                 <IconButton title="Search in chat" onClick={() => setSearchOpen(true)}>
-                  <Search size={20} strokeWidth={1.8} />
+                  <Search size={18} strokeWidth={1.8} />
                 </IconButton>
               ))}
             <Dropdown
               trigger={
                 <IconButton title="Menu">
-                  <MoreVertical size={20} strokeWidth={1.8} />
+                  <MoreVertical size={18} strokeWidth={1.8} />
                 </IconButton>
               }
               items={[
@@ -779,53 +780,6 @@ export function ConversationView({
             />
           </div>
         </header>
-
-        {/* Pinned messages: a collapsible list, each item a link to its message */}
-        {features.pinMessages && pinned.length > 0 && (
-          <div className="border-b border-black/10 bg-white text-sm">
-            <button
-              type="button"
-              onClick={() => setPinsOpen((o) => !o)}
-              aria-expanded={pinsOpen}
-              className="flex w-full items-center gap-2 px-4 py-1.5 text-left text-ink-muted hover:bg-black/[0.03]"
-            >
-              <Pin size={14} className="shrink-0" />
-              <span className="flex-1 text-xs font-medium">
-                {pinned.length === 1 ? '1 pinned message' : `${pinned.length} pinned messages`}
-              </span>
-              <ChevronDown size={16} className={'shrink-0 transition-transform ' + (pinsOpen ? 'rotate-180' : '')} />
-            </button>
-            {pinsOpen && (
-              <ul className="scroll-thin max-h-56 overflow-y-auto border-t border-black/[0.06] py-1">
-                {pinned.map((p) => (
-                  <li key={p.id} className="group flex items-center gap-2 px-4 hover:bg-black/[0.03]">
-                    <a
-                      href={`#msg-${p.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        void jumpToMessage(p.id);
-                      }}
-                      dir="auto"
-                      className="min-w-0 flex-1 truncate py-1.5 text-brand-link hover:underline"
-                      title="Go to this message"
-                    >
-                      {p.body?.replace(/\s+/g, ' ') || (p.mediaName ? `📎 ${p.mediaName}` : `[${p.type}]`)}
-                    </a>
-                    <button
-                      type="button"
-                      className="shrink-0 rounded-full p-1 text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 group-hover:opacity-100"
-                      onClick={() => void flagMessage({ id: p.id } as ChatMessage, { isPinned: false })}
-                      title="Unpin"
-                      aria-label="Unpin"
-                    >
-                      <PinOff size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
 
         {/* Messages */}
         <div data-note-anchor="messages" className="chat-canvas scroll-thin flex-1 overflow-y-auto px-6 py-4">
@@ -986,6 +940,95 @@ export function ConversationView({
           >
             Download
           </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Pinned messages: a pin button in the chat header with the count on it. It
+ * takes no room in the chat; clicking opens a floating panel over the chat
+ * with every pinned message — click one to jump to it, or unpin it there.
+ */
+function PinnedMenu({
+  pinned,
+  open,
+  setOpen,
+  onGo,
+  onUnpin,
+}: {
+  pinned: PinnedItem[];
+  open: boolean;
+  setOpen: (v: boolean | ((o: boolean) => boolean)) => void;
+  onGo: (id: string) => void;
+  onUnpin: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open, setOpen]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        title={`Pinned messages (${pinned.length})`}
+        aria-label="Pinned messages"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={
+          'relative flex h-8 w-8 items-center justify-center rounded-full transition ' +
+          (open ? 'bg-black/10 text-brand-primary' : 'text-ink-muted hover:bg-black/5 hover:text-ink')
+        }
+      >
+        <Pin size={17} strokeWidth={1.8} />
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-link px-1 text-[9px] font-semibold leading-none text-white">
+          {pinned.length}
+        </span>
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-40 mt-2 w-80 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+          <div className="flex items-center gap-2 border-b border-black/[0.06] px-4 py-2.5">
+            <Pin size={14} className="text-ink-muted" />
+            <span className="flex-1 text-sm font-medium text-ink">Pinned messages</span>
+            <span className="text-xs tabular-nums text-ink-muted">{pinned.length}</span>
+          </div>
+          <ul className="scroll-thin max-h-80 overflow-y-auto py-1">
+            {pinned.map((p) => (
+              <li key={p.id} className="group flex items-start gap-1 px-2">
+                <button
+                  type="button"
+                  onClick={() => onGo(p.id)}
+                  className="min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-black/[0.04]"
+                  title="Go to this message"
+                >
+                  <div dir="auto" className="line-clamp-2 break-words text-sm text-ink">
+                    {p.body?.replace(/\s+/g, ' ') || (p.mediaName ? `📎 ${p.mediaName}` : `[${p.type}]`)}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUnpin(p.id)}
+                  title="Unpin"
+                  aria-label="Unpin"
+                  className="mt-1.5 shrink-0 rounded-full p-1.5 text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
+                >
+                  <PinOff size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
@@ -1303,6 +1346,14 @@ function MediaContent({
     );
   }
 
+  // WhatsApp stickers are WebP: shown small and without a frame, like on the phone.
+  if (isImage && mime === 'image/webp') {
+    return (
+      <div className="mb-1">
+        <img src={url} alt="sticker" onError={() => setFailed(true)} className="h-36 w-36 object-contain" />
+      </div>
+    );
+  }
   if (isImage) {
     // Click the image to VIEW it full-size in an in-app lightbox (not a new tab).
     return (
