@@ -8,6 +8,7 @@ import { api } from '../api/client';
 import { useAppData } from './AppData';
 import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, copyText, formatWhen, inputCls } from './ui';
 import { useRealtime } from './RealtimeProvider';
+import { Copy, CopyPlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 
 export interface Template {
   sid: string;
@@ -158,15 +159,15 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
       footer={
         <>
           <GhostButton onClick={() => void load(true)} disabled={refreshing}>
-            {refreshing ? 'Refreshing…' : '⟳ Refresh status'}
+            <span className="inline-flex items-center gap-1.5"><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Refreshing…' : 'Refresh status'}</span>
           </GhostButton>
           <PrimaryButton onClick={() => setDraft({ ...EMPTY })}>+ New template</PrimaryButton>
         </>
       }
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or text" className={inputCls + ' max-w-xs'} />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls + ' w-auto'}>
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or text" className={inputCls} />
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
           <option value="all">All categories</option>
           {categories.map((c) => (
             <option key={c} value={c}>
@@ -174,7 +175,7 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
             </option>
           ))}
         </select>
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls + ' w-auto'}>
+        <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
           <option value="all">All languages</option>
           {languages.map((l) => (
             <option key={l} value={l}>
@@ -228,18 +229,18 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
             {t.status === 'rejected' && t.rejectionReason && <InfoNote tone="warn">Rejected: {t.rejectionReason}</InfoNote>}
             <div className="mt-2 flex flex-wrap gap-1">
               <GhostButton small onClick={() => void copyText(t.body).then((ok) => toast(ok ? 'Text copied' : 'Could not copy', ok ? 'ok' : 'error'))}>
-                ⧉ Copy text
+                <span className="inline-flex items-center gap-1"><Copy size={13} /> Copy text</span>
               </GhostButton>
               <GhostButton small onClick={() => duplicate(t)}>
-                ⎘ Duplicate
+                <span className="inline-flex items-center gap-1"><CopyPlus size={13} /> Duplicate</span>
               </GhostButton>
               {(t.status === 'unsubmitted' || t.status === 'rejected') && (
                 <GhostButton small onClick={() => setSubmitFor(t)}>
-                  ➤ Submit for approval
+                  <span className="inline-flex items-center gap-1"><Send size={13} /> Submit for approval</span>
                 </GhostButton>
               )}
               <GhostButton small danger onClick={() => void remove(t)}>
-                🗑 Delete
+                <span className="inline-flex items-center gap-1"><Trash2 size={13} /> Delete</span>
               </GhostButton>
             </div>
           </li>

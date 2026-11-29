@@ -7,6 +7,7 @@ import { withOutbox } from '../realtime/outbox';
 import { ApiError } from '../lib/errors';
 import { syntheticConversationSid } from '../twilio/programmable';
 import { env } from '../config/env';
+import { RINGTONES } from '../lib/settings';
 
 export const conversationsRouter = Router();
 
@@ -147,6 +148,8 @@ const patchSchema = z.object({
   resumeAi: z.boolean().optional(),
   /** Throw away the pending AI draft. */
   clearAiSuggestion: z.boolean().optional(),
+  /** Notification sound for this chat (null = default). */
+  ringtone: z.enum(RINGTONES as [string, ...string[]]).nullable().optional(),
 });
 
 /** PATCH /api/conversations/:id — pin / archive / mark unread / AI flags. */
@@ -171,6 +174,7 @@ conversationsRouter.patch(
           ...(p.needsHuman !== undefined && { needsHuman: p.needsHuman }),
           ...(p.resumeAi && { aiPausedUntil: null }),
           ...(p.clearAiSuggestion && { aiSuggestion: null, aiSuggestionAt: null }),
+          ...(p.ringtone !== undefined && { ringtone: p.ringtone }),
         },
       });
       await emit({ kind: 'conversation.updated', conversationId: id, payload: p });

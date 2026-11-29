@@ -2,7 +2,18 @@
  * Small shared UI pieces, styled exactly like the existing modals and
  * popovers (white rounded-2xl panels, brand-primary buttons, gray borders).
  */
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+
+/**
+ * Inside a <PageHost>, a top-level <Modal> renders as a full page in the main
+ * area instead of a popup (used for Templates and Bulk send). Dialogs opened
+ * from that page are popups again.
+ */
+const PageModeCtx = createContext(false);
+export function PageHost({ children }: { children: ReactNode }) {
+  return <PageModeCtx.Provider value={true}>{children}</PageModeCtx.Provider>;
+}
 
 export function Modal({
   title,
@@ -19,13 +30,38 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const asPage = useContext(PageModeCtx);
   useEffect(() => {
+    if (asPage) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, asPage]);
+
+  if (asPage) {
+    return (
+      <div className="flex h-full flex-col bg-white">
+        <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-black/[0.06] bg-[#f0f2f5] px-6">
+          <div className="min-w-0">
+            <h2 className="truncate text-[17px] font-medium text-ink">{title}</h2>
+            {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
+          </div>
+        </div>
+        <PageModeCtx.Provider value={false}>
+          <div className="scroll-thin flex-1 overflow-y-auto">
+            <div className={'mx-auto px-6 py-5 ' + (wide ? 'max-w-5xl' : 'max-w-3xl')}>{children}</div>
+          </div>
+          {footer && (
+            <div className="border-t border-black/[0.06] bg-white">
+              <div className={'mx-auto flex items-center justify-end gap-2 px-6 py-3 ' + (wide ? 'max-w-5xl' : 'max-w-3xl')}>{footer}</div>
+            </div>
+          )}
+        </PageModeCtx.Provider>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={onClose}>
@@ -55,9 +91,10 @@ export function CloseButton({ onClick, title = 'Close' }: { onClick: () => void;
       type="button"
       onClick={onClick}
       title={title}
-      className="rounded-full px-2 text-2xl leading-none text-ink-muted hover:text-red-600"
+      aria-label={title}
+      className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-black/5 hover:text-ink"
     >
-      ×
+      <X size={20} strokeWidth={1.8} />
     </button>
   );
 }
@@ -384,4 +421,67 @@ export async function copyText(text: string): Promise<boolean> {
     ta.remove();
     return ok;
   }
+}
+
+
+/** Collapsible group with a chevron (Settings lists, feature groups). */
+export function Collapsible({
+  title,
+  icon,
+  defaultOpen = false,
+  children,
+  right,
+}: {
+  title: ReactNode;
+  icon?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+  right?: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-b border-black/[0.06] last:border-b-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-3 px-1 py-3 text-left"
+        aria-expanded={open}
+      >
+        {icon && <span className="text-ink-muted">{icon}</span>}
+        <span className="flex-1 text-[15px] text-ink">{title}</span>
+        {right}
+        <ChevronDown size={18} className={'text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
+      </button>
+      {open && <div className="pb-3 pl-1">{children}</div>}
+    </div>
+  );
+}
+
+/** Small segmented control (two or three options). */
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: Array<{ value: T; label: ReactNode }>;
+}) {
+  return (
+    <div className="flex rounded-lg bg-black/[0.05] p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={
+            'flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition ' +
+            (value === o.value ? 'bg-white text-brand-primary shadow-sm' : 'text-ink-muted hover:text-ink')
+          }
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
 }

@@ -60,11 +60,13 @@ export function serializeConversation(c: ConversationFull) {
     needsHuman: c.needsHuman,
     aiPausedUntil: c.aiPausedUntil,
     aiSuggestion: c.aiSuggestion,
+    ringtone: c.ringtone,
     ai: c.aiConfig
       ? {
           enabled: c.aiConfig.enabled,
           activeNow: aiActiveNow(c.aiConfig),
           mode: c.aiConfig.mode,
+          model: c.aiConfig.model,
         }
       : null,
     labels: c.labels.map((l) => ({ id: l.label.id, name: l.label.name, color: l.label.color })),

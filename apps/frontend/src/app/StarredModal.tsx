@@ -1,7 +1,8 @@
-/** All starred messages across chats; click one to jump to it. */
+/** Starred messages across all chats — shown in the left side bar; click one to jump to it. */
 import { useEffect, useState } from 'react';
+import { Star } from 'lucide-react';
 import { api } from '../api/client';
-import { Modal, formatWhen } from './ui';
+import { formatWhen } from './ui';
 
 interface StarredItem {
   id: string;
@@ -14,7 +15,7 @@ interface StarredItem {
   sentAt: string;
 }
 
-export function StarredModal({ onClose, onOpen }: { onClose: () => void; onOpen: (conversationId: string, messageId: string) => void }) {
+export function StarredList({ onOpen }: { onOpen: (conversationId: string, messageId: string) => void }) {
   const [items, setItems] = useState<StarredItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,34 +31,39 @@ export function StarredModal({ onClose, onOpen }: { onClose: () => void; onOpen:
   }
 
   return (
-    <Modal title="Starred messages" onClose={onClose}>
-      {error && <div className="text-sm text-red-700">{error}</div>}
-      {!items && !error && <div className="py-6 text-center text-sm text-ink-muted">Loading…</div>}
+    <div className="scroll-thin min-h-0 flex-1 overflow-y-auto bg-white">
+      {error && <div className="p-4 text-sm text-red-700">{error}</div>}
+      {!items && !error && <div className="p-6 text-center text-sm text-ink-muted">Loading…</div>}
       {items && items.length === 0 && (
-        <div className="py-8 text-center text-sm text-ink-muted">
-          No starred messages. Hover a message and choose ★ Star to keep it here.
+        <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-ink-muted">
+          <Star size={28} strokeWidth={1.5} />
+          No starred messages yet. Open a message’s menu and choose Star.
         </div>
       )}
-      <ul className="flex flex-col gap-2">
+      <ul>
         {items?.map((m) => (
-          <li key={m.id} className="group rounded-xl border border-gray-200 px-3 py-2 hover:border-brand-primary">
-            <button type="button" className="block w-full text-left" onClick={() => onOpen(m.conversationId, m.id)}>
+          <li key={m.id} className="group border-b border-black/[0.05] hover:bg-[#f5f6f6]">
+            <button type="button" className="block w-full px-4 pt-3 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
               <div className="flex items-center justify-between text-xs text-ink-muted">
-                <span className="font-medium text-brand-primary">
+                <span className="truncate font-medium text-brand-primary">
                   {m.direction === 'outbound' ? `You → ${m.contactName}` : m.contactName}
                 </span>
-                <span>{formatWhen(new Date(m.sentAt))}</span>
+                <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
               </div>
-              <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
+              <div dir="auto" className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
                 {m.body || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
               </div>
             </button>
-            <button type="button" onClick={() => void unstar(m.id)} className="mt-1 text-[11px] text-ink-muted hover:text-red-600">
-              ☆ Unstar
+            <button
+              type="button"
+              onClick={() => void unstar(m.id)}
+              className="mb-2 ml-4 mt-1 flex items-center gap-1 text-[11px] text-ink-muted hover:text-red-600"
+            >
+              <Star size={11} /> Unstar
             </button>
           </li>
         ))}
       </ul>
-    </Modal>
+    </div>
   );
 }

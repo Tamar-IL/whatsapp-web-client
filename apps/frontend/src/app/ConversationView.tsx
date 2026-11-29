@@ -14,7 +14,34 @@ import { Avatar } from './Avatar';
 import { ContactPanel, type ConversationDetail } from './ContactPanel';
 import { ForwardModal } from './ForwardModal';
 import { LabelPicker } from './LabelPicker';
-import { Dropdown, Icons, IconButton, Svg, copyText } from './ui';
+import { Dropdown, IconButton, Modal, Toggle, copyText } from './ui';
+import {
+  Archive,
+  ArchiveRestore,
+  BellRing,
+  Bot,
+  ChevronDown,
+  Copy,
+  CornerUpLeft,
+  Download,
+  Forward,
+  Info,
+  Megaphone,
+  Moon,
+  MailOpen,
+  MoreVertical,
+  Pin,
+  PinOff,
+  Printer,
+  RotateCw,
+  Search,
+  Sparkles,
+  Star,
+  StarOff,
+  Tag,
+} from 'lucide-react';
+import { AiChatPanel } from './AiChatPanel';
+import { RingtonePicker, type SettingsSection } from './SettingsModal';
 import { useRealtime } from './RealtimeProvider';
 import { InputBar } from './InputBar';
 import { ScheduledBar } from './ScheduledBar';
@@ -162,11 +189,11 @@ function remaining(closesAt: string | null): string | null {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-const ORIGIN_BADGE: Record<string, string> = {
-  ai: '🤖 AI',
-  away: '🌙 Away message',
-  bulk: '📣 Bulk send',
-  forward: '↪ Forwarded',
+const ORIGIN_BADGE: Record<string, { label: string; Icon: typeof Bot }> = {
+  ai: { label: 'AI', Icon: Bot },
+  away: { label: 'Away message', Icon: Moon },
+  bulk: { label: 'Bulk send', Icon: Megaphone },
+  forward: { label: 'Forwarded', Icon: Forward },
 };
 
 interface SearchHit {
@@ -188,6 +215,7 @@ export function ConversationView({
   jumpTo,
   onJumped,
   onLeave,
+  onOpenSettings,
 }: {
   conversationId: string | null;
   /** A message to scroll to once loaded (from Starred). */
@@ -195,6 +223,8 @@ export function ConversationView({
   onJumped?: () => void;
   /** The open chat was archived — close it. */
   onLeave?: () => void;
+  /** Jump to a settings section (e.g. from the AI side bar). */
+  onOpenSettings?: (section: SettingsSection) => void;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
@@ -207,7 +237,11 @@ export function ConversationView({
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
-  const [showInfo, setShowInfo] = useState(false);
+  /** Right side bar: contact info or this chat's AI agent. */
+  const [drawer, setDrawer] = useState<'info' | 'ai' | null>(null);
+  const showInfo = drawer === 'info';
+  const setShowInfo = (v: boolean) => setDrawer(v ? 'info' : null);
+  const [showRing, setShowRing] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [pinned, setPinned] = useState<PinnedItem[]>([]);
@@ -517,7 +551,23 @@ export function ConversationView({
     }
   }
 
-  async function patchConv(body: Record<string, boolean>, msg?: string) {
+  async function toggleAi(enabled: boolean) {
+    if (!conversationId) return;
+    try {
+      const r = await api<{ masterTurnedOn: boolean; blocked: string | null }>(`/api/ai/chats/${conversationId}/toggle`, {
+        method: 'POST',
+        body: { enabled },
+      });
+      loadDetail();
+      if (r.masterTurnedOn) toast('AI switched on (for the app and this chat)', 'ok');
+      else if (enabled && r.blocked) toast(`AI is on, but not answering yet: ${r.blocked}`, 'warn', { label: 'Settings', onClick: () => setDrawer('ai') });
+      else toast(enabled ? 'AI on in this chat' : 'AI off in this chat', 'ok');
+    } catch (e) {
+      toast((e as Error).message || 'Could not switch the AI.', 'error');
+    }
+  }
+
+  async function patchConv(body: Record<string, unknown>, msg?: string) {
     if (!conversationId) return;
     try {
       await api(`/api/conversations/${conversationId}`, { method: 'PATCH', body });
@@ -584,11 +634,7 @@ export function ConversationView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 truncate font-medium text-ink">
                 {title}
-                {features.aiAgent && detail?.ai?.enabled && (
-                  <span title={detail.ai.activeNow ? 'AI agent on' : 'AI agent outside its dates'} className={detail.ai.activeNow ? '' : 'opacity-40'}>
-                    <Svg d={Icons.robot} className="h-4 w-4 text-brand-link" />
-                  </span>
-                )}
+
               </div>
               {detail && (
                 <div className="truncate text-xs text-ink-muted" dir="ltr">
@@ -614,48 +660,68 @@ export function ConversationView({
                   : 'Template required'}
               </span>
             )}
+            {features.aiAgent && detail && (
+              <div
+                className={
+                  'mr-1 flex items-center gap-2 rounded-full border py-1 pl-2.5 pr-1.5 transition ' +
+                  (detail.ai?.enabled ? 'border-brand-action/40 bg-brand-action/10' : 'border-black/10 bg-white')
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => setDrawer((d) => (d === 'ai' ? null : 'ai'))}
+                  className="flex items-center gap-1.5 text-xs font-medium text-ink hover:text-brand-primary"
+                  title="AI agent settings for this chat"
+                >
+                  <Bot size={16} strokeWidth={1.8} className={detail.ai?.enabled ? 'text-brand-primary' : 'text-ink-muted'} />
+                  AI
+                </button>
+                <Toggle checked={Boolean(detail.ai?.enabled)} onChange={(v) => void toggleAi(v)} />
+              </div>
+            )}
             {features.searchInChat && (
               <IconButton title="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
-                <Svg d={Icons.search} />
+                <Search size={20} strokeWidth={1.8} />
               </IconButton>
             )}
             <Dropdown
               trigger={
                 <IconButton title="Menu">
-                  <Svg d={Icons.dots} />
+                  <MoreVertical size={20} strokeWidth={1.8} />
                 </IconButton>
               }
               items={[
-                { label: 'Contact info', icon: 'ℹ', onClick: () => setShowInfo(true) },
+                { label: 'Contact info', icon: <Info size={16} />, onClick: () => setShowInfo(true) },
+                { label: 'AI agent', icon: <Bot size={16} />, hidden: !features.aiAgent, onClick: () => setDrawer('ai') },
+                { label: 'Notification sound', icon: <BellRing size={16} />, onClick: () => setShowRing(true) },
                 {
                   label: detail?.isPinned ? 'Unpin chat' : 'Pin chat',
-                  icon: '📌',
+                  icon: detail?.isPinned ? <PinOff size={16} /> : <Pin size={16} />,
                   hidden: !features.pinChats || !detail || detail.isArchived,
                   onClick: () => void patchConv({ isPinned: !detail?.isPinned }),
                 },
                 {
                   label: detail?.isArchived ? 'Unarchive chat' : 'Archive chat',
-                  icon: '🗄',
+                  icon: detail?.isArchived ? <ArchiveRestore size={16} /> : <Archive size={16} />,
                   hidden: !features.archive || !detail,
                   onClick: () => void patchConv({ isArchived: !detail?.isArchived }, detail?.isArchived ? 'Chat unarchived' : 'Chat archived'),
                 },
                 {
                   label: 'Mark as unread',
-                  icon: '●',
+                  icon: <MailOpen size={16} />,
                   hidden: !features.markUnread,
                   onClick: () => void patchConv({ markedUnread: true }, 'Marked as unread').then(() => onLeave?.()),
                 },
-                { label: 'Labels…', icon: '🏷', hidden: !features.labels, onClick: () => setShowLabels(true) },
-                { label: 'AI agent…', icon: '🤖', hidden: !features.aiAgent, onClick: () => setShowInfo(true) },
+                { label: 'Labels…', icon: <Tag size={16} />, hidden: !features.labels, onClick: () => setShowLabels(true) },
                 {
                   label: 'Export chat (.txt)',
-                  icon: '⬇',
+                  icon: <Download size={16} />,
                   hidden: !features.exportChat,
                   onClick: () => window.open(`/api/conversations/${conversationId}/export`, '_blank'),
                 },
                 {
                   label: 'Export chat (PDF / print)',
-                  icon: '🖨',
+                  icon: <Printer size={16} />,
                   hidden: !features.exportChat,
                   onClick: () => window.open(`/api/conversations/${conversationId}/export?format=html`, '_blank'),
                 },
@@ -667,7 +733,7 @@ export function ConversationView({
         {/* In-chat search */}
         {searchOpen && features.searchInChat && (
           <div className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-1.5">
-            <Svg d={Icons.search} className="h-4 w-4 text-ink-muted" />
+            <Search size={16} className="text-ink-muted" />
             <input
               autoFocus
               value={searchQ}
@@ -704,7 +770,7 @@ export function ConversationView({
                 <span key={p.id} className={'h-1.5 w-0.5 rounded ' + (i === pinIdx % pinned.length ? 'bg-brand-link' : 'bg-gray-300')} />
               ))}
             </div>
-            <Svg d={Icons.pin} className="h-4 w-4 shrink-0 rotate-45 text-ink-muted" />
+            <Pin size={15} className="shrink-0 text-ink-muted" />
             <button
               type="button"
               className="min-w-0 flex-1 truncate text-left text-ink hover:text-brand-primary"
@@ -777,7 +843,7 @@ export function ConversationView({
         {features.aiAgent && detail?.aiSuggestion && (
           <div className="border-t border-black/10 bg-amber-50 px-4 py-2">
             <div className="mx-auto flex max-w-3xl items-start gap-3">
-              <Svg d={Icons.sparkle} className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <Sparkles size={16} className="mt-0.5 shrink-0 text-amber-600" />
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-medium text-amber-800">AI draft</div>
                 <div className="line-clamp-3 whitespace-pre-wrap text-sm text-ink">{detail.aiSuggestion}</div>
@@ -823,7 +889,27 @@ export function ConversationView({
         />
       </div>
 
-      {showInfo && detail && <ContactPanel detail={detail} onClose={() => setShowInfo(false)} onChanged={loadDetail} />}
+      {showInfo && detail && <ContactPanel detail={detail} onClose={() => setShowInfo(false)} onChanged={loadDetail} onOpenAi={() => setDrawer('ai')} />}
+      {drawer === 'ai' && detail && (
+        <AiChatPanel
+          conversationId={detail.id}
+          chatName={title}
+          paused={detail.aiPausedUntil}
+          enabledHint={Boolean(detail.ai?.enabled)}
+          onClose={() => setDrawer(null)}
+          onChanged={loadDetail}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
+      {showRing && detail && (
+        <Modal title="Notification sound" subtitle={title} onClose={() => setShowRing(false)}>
+          <RingtonePicker
+            value={detail.ringtone ?? null}
+            allowDefault
+            onChange={(v) => void patchConv({ ringtone: v }, 'Sound saved')}
+          />
+        </Modal>
+      )}
       {showLabels && detail && (
         <LabelPicker conversationId={detail.id} selected={detail.labels.map((l) => l.id)} onClose={() => setShowLabels(false)} onSaved={loadDetail} />
       )}
@@ -951,26 +1037,26 @@ function Bubble({
           }
           title="Message options"
         >
-          <Svg d={Icons.chevron} className="h-4 w-4" />
+          <ChevronDown size={16} />
         </span>
       }
       items={[
-        { label: 'Reply', icon: '↩', onClick: () => onReply(message) },
-        { label: 'Copy', icon: '⧉', hidden: !features.copyMessage || !message.body, onClick: onCopy },
+        { label: 'Reply', icon: <CornerUpLeft size={16} />, onClick: () => onReply(message) },
+        { label: 'Copy', icon: <Copy size={16} />, hidden: !features.copyMessage || !message.body, onClick: onCopy },
         {
           label: message.isStarred ? 'Unstar' : 'Star',
-          icon: message.isStarred ? '☆' : '★',
+          icon: message.isStarred ? <StarOff size={16} /> : <Star size={16} />,
           hidden: !features.starMessages,
           onClick: () => onFlag({ isStarred: !message.isStarred }),
         },
         {
           label: message.isPinned ? 'Unpin' : 'Pin',
-          icon: '📌',
+          icon: message.isPinned ? <PinOff size={16} /> : <Pin size={16} />,
           hidden: !features.pinMessages,
           onClick: () => onFlag({ isPinned: !message.isPinned }),
         },
-        { label: 'Forward', icon: '↪', hidden: !canForward, onClick: onForward },
-        { label: 'Retry sending', icon: '⟳', hidden: !canRetry, onClick: onRetry },
+        { label: 'Forward', icon: <Forward size={16} />, hidden: !canForward, onClick: onForward },
+        { label: 'Retry sending', icon: <RotateCw size={16} />, hidden: !canRetry, onClick: onRetry },
       ]}
     />
   );
@@ -997,7 +1083,16 @@ function Bubble({
       >
         {menu}
         {message.origin && ORIGIN_BADGE[message.origin] && (
-          <div className="mb-0.5 pr-5 text-[10px] font-medium italic text-ink-muted">{ORIGIN_BADGE[message.origin]}</div>
+          <div className="mb-0.5 flex items-center gap-1 pr-5 text-[10px] font-medium text-ink-muted">
+            {(() => {
+              const b = ORIGIN_BADGE[message.origin!]!;
+              return (
+                <>
+                  <b.Icon size={11} /> {b.label}
+                </>
+              );
+            })()}
+          </div>
         )}
         {message.replyTo && (
           <button
@@ -1021,8 +1116,8 @@ function Bubble({
             {searchTerm ? <Highlight text={message.body} term={searchTerm} /> : <RichText text={message.body} />}
           </div>}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-ink-muted">
-          {message.isPinned && features.pinMessages && <Svg d={Icons.pin} className="h-3 w-3 rotate-45" />}
-          {message.isStarred && features.starMessages && <Svg d={Icons.star} className="h-3 w-3" />}
+          {message.isPinned && features.pinMessages && <Pin size={11} />}
+          {message.isStarred && features.starMessages && <Star size={11} className="fill-current" />}
           {/* Hover shows the full date — the bubble itself only has room for the
               time, and the day separator above may have scrolled out of view. */}
           <span title={new Date(message.sentAt).toLocaleString('he-IL')}>{time}</span>
@@ -1030,7 +1125,7 @@ function Bubble({
         </div>
         {canRetry && (
           <button type="button" onClick={onRetry} className="mt-1 text-[11px] font-medium text-red-600 hover:underline">
-            ⟳ Retry
+            <span className="inline-flex items-center gap-1"><RotateCw size={11} /> Retry</span>
           </button>
         )}
         {message.buttons && message.buttons.length > 0 && <QuickReplyChips labels={message.buttons} />}

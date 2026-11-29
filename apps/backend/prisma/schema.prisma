@@ -81,6 +81,7 @@ model Conversation {
   needsHuman            Boolean   @default(false) // AI handed the chat over to the operator
   aiSuggestion          String?   // latest AI draft (suggest mode)
   aiSuggestionAt        DateTime?
+  ringtone              String? // notification sound for this chat; null = default, 'none' = silent
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -342,6 +343,8 @@ model AiChatConfig {
   activeUntil      DateTime?
   useBusinessHours String    @default("any") // 'any' | 'inside' | 'outside' business hours
   maxRepliesPerDay Int?
+  model            String? // null = the global model
+  actionIds        Json? // null = every action allowed in customer chats; array = only these
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -396,4 +399,18 @@ model AiAction {
   updatedAt            DateTime @updatedAt
 
   @@map("ai_actions")
+}
+
+/// Saved "Ask AI" conversations of the operator.
+model AiSession {
+  id             String   @id @default(cuid())
+  title          String   @default("New chat")
+  model          String?
+  conversationId String? // WhatsApp chat given as context, if any
+  messages       Json     @default("[]") // [{ role, content, actions?, at }]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([updatedAt(sort: Desc)])
+  @@map("ai_sessions")
 }

@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmailMediaButton } from './EmailMediaButton';
 import { useAppData } from './AppData';
+import { Pause, Play } from 'lucide-react';
 
 /** Speeds the 1×/1.5×/2× pill cycles through, like WhatsApp. */
 const SPEEDS = [1, 1.5, 2];
@@ -174,9 +175,9 @@ export function AudioPlayer({
         {loadingFull ? (
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
         ) : playing ? (
-          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+          <Pause size={17} className="fill-current" />
         ) : (
-          <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M8 5v14l11-7z" /></svg>
+          <Play size={17} className="ml-0.5 fill-current" />
         )}
       </button>
 
@@ -184,10 +185,10 @@ export function AudioPlayer({
         <button
           type="button"
           onClick={cycleSpeed}
-          title="Playback speed"
+          title="Playback speed — click for 1× / 1.5× / 2×"
           className={
-            'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums transition ' +
-            (speed !== 1 ? 'bg-brand-link text-white' : 'bg-black/10 text-ink-muted hover:bg-black/15')
+            'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums transition ' +
+            (speed !== 1 ? 'bg-brand-link text-white' : 'bg-black/[0.08] text-ink hover:bg-black/15')
           }
         >
           {speed}×

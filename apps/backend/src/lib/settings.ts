@@ -44,6 +44,10 @@ export interface AppSettings {
   audio: {
     defaultSpeed: number; // 1 | 1.5 | 2
   };
+  notifications: {
+    /** Sound for chats without their own ringtone. 'none' = silent. */
+    defaultRingtone: string;
+  };
   businessHours: {
     timezone: string;
     days: Record<DayKey, DayHours>;
@@ -99,6 +103,7 @@ export const DEFAULTS: AppSettings = {
     aiAgent: true,
   },
   audio: { defaultSpeed: 1 },
+  notifications: { defaultRingtone: 'ding' },
   businessHours: {
     timezone: 'Asia/Jerusalem',
     days: {
@@ -132,6 +137,9 @@ export const DEFAULTS: AppSettings = {
     apiKey: '',
   },
 };
+
+/** Built-in notification sounds (synthesised in the browser). */
+export const RINGTONES = ['ding', 'chime', 'pop', 'bell', 'marimba', 'pulse', 'soft', 'none'];
 
 /** Suggestions for the model picker; the real list comes from the account (GET /api/ai/models). */
 export const AI_MODELS = ['gpt-5.5', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-4.1', 'gpt-4.1-mini'] as const;
@@ -180,6 +188,7 @@ export async function updateSettings(patch: unknown): Promise<AppSettings> {
   next.ai.historyMessages = clamp(next.ai.historyMessages, 5, 100);
   next.ai.model = next.ai.model.trim();
   if (!/^[\w.:-]{2,80}$/.test(next.ai.model) || next.ai.model.startsWith('claude')) next.ai.model = DEFAULTS.ai.model;
+  if (!RINGTONES.includes(next.notifications.defaultRingtone)) next.notifications.defaultRingtone = 'ding';
   if (!['low', 'medium', 'high'].includes(next.ai.effort)) next.ai.effort = 'medium';
   if (!['auto', 'suggest'].includes(next.ai.defaultMode)) next.ai.defaultMode = 'auto';
   if (!['outsideHours', 'always'].includes(next.away.when)) next.away.when = 'outsideHours';

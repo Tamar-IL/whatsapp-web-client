@@ -345,7 +345,7 @@ function ActionEditor({ draft: initial, onDone }: { draft: Draft; onDone: () => 
           />
         ))}
         <GhostButton small onClick={() => void test()} disabled={testing || saving}>
-          {testing ? 'Running…' : '▶ Run test'}
+          {testing ? 'Running…' : 'Run test'}
         </GhostButton>
         {testOut && (
           <pre

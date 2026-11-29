@@ -1,74 +1,167 @@
 /**
- * Settings — every optional feature can be switched on/off here, plus the
- * engines (away message, AI agent), labels, saved replies, contacts
- * import/export and the WhatsApp Business profile.
+ * Settings, WhatsApp-Web style: a slim list of collapsible groups in the left
+ * panel (SettingsNav) and the chosen section in the main area
+ * (SettingsContent). Every optional feature can be switched on/off here, plus
+ * notifications, the engines (away message, AI agent, AI actions), labels,
+ * saved replies, contacts and the WhatsApp Business profile.
  */
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  Bell,
+  Bot,
+  Building2,
+  ChevronRight,
+  Clock3,
+  Contact,
+  MessageSquareText,
+  Moon,
+  Play,
+  SlidersHorizontal,
+  Tag,
+  UserRound,
+  Wrench,
+} from 'lucide-react';
 import { api, apiUpload } from '../api/client';
 import { useAppData, type Features, type Settings, type DayHours } from './AppData';
 import { ColorRow, LABEL_COLORS } from './LabelPicker';
-import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, Toggle, inputCls } from './ui';
+import { Collapsible, ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Segmented, Toggle, inputCls } from './ui';
 import { ActionsTab } from './AiActions';
+import { RINGTONES, playRingtone } from '../lib/sound';
 
-type Tab = 'features' | 'hours' | 'away' | 'ai' | 'actions' | 'labels' | 'replies' | 'contacts' | 'profile';
+export type SettingsSection =
+  | 'features'
+  | 'notifications'
+  | 'hours'
+  | 'away'
+  | 'ai'
+  | 'actions'
+  | 'labels'
+  | 'replies'
+  | 'contacts'
+  | 'profile';
 
-const TABS: Array<{ key: Tab; label: string }> = [
-  { key: 'features', label: 'Features' },
-  { key: 'hours', label: 'Business hours' },
-  { key: 'away', label: 'Away message' },
-  { key: 'ai', label: 'AI agent' },
-  { key: 'actions', label: 'AI actions' },
-  { key: 'labels', label: 'Labels' },
-  { key: 'replies', label: 'Saved replies' },
-  { key: 'contacts', label: 'Contacts' },
-  { key: 'profile', label: 'WhatsApp profile' },
+const ICON = { size: 18, strokeWidth: 1.8 } as const;
+
+const NAV: Array<{ group: string; items: Array<{ key: SettingsSection; label: string; hint: string; icon: ReactNode }> }> = [
+  {
+    group: 'General',
+    items: [
+      { key: 'features', label: 'Features', hint: 'Switch parts of the app on or off', icon: <SlidersHorizontal {...ICON} /> },
+      { key: 'notifications', label: 'Notifications & sounds', hint: 'Ringtones, voice-message speed', icon: <Bell {...ICON} /> },
+    ],
+  },
+  {
+    group: 'Automation',
+    items: [
+      { key: 'hours', label: 'Business hours', hint: 'When you are open', icon: <Clock3 {...ICON} /> },
+      { key: 'away', label: 'Away message', hint: 'Automatic reply when closed', icon: <Moon {...ICON} /> },
+    ],
+  },
+  {
+    group: 'AI',
+    items: [
+      { key: 'ai', label: 'AI agent', hint: 'Key, model, business info, rules', icon: <Bot {...ICON} /> },
+      { key: 'actions', label: 'AI actions', hint: 'MailerLite, webhooks, look-ups', icon: <Wrench {...ICON} /> },
+    ],
+  },
+  {
+    group: 'Organize',
+    items: [
+      { key: 'labels', label: 'Labels', hint: 'Group and filter chats', icon: <Tag {...ICON} /> },
+      { key: 'replies', label: 'Saved replies', hint: 'Insert with “/”', icon: <MessageSquareText {...ICON} /> },
+    ],
+  },
+  {
+    group: 'Account',
+    items: [
+      { key: 'profile', label: 'WhatsApp profile', hint: 'What customers see', icon: <Building2 {...ICON} /> },
+      { key: 'contacts', label: 'Contacts', hint: 'Import and export CSV', icon: <Contact {...ICON} /> },
+    ],
+  },
 ];
 
-export function SettingsModal({ onClose, initialTab = 'features' }: { onClose: () => void; initialTab?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
-  const { settings } = useAppData();
+export const SECTION_TITLES: Record<SettingsSection, string> = Object.fromEntries(
+  NAV.flatMap((g) => g.items.map((i) => [i.key, i.label])),
+) as Record<SettingsSection, string>;
+
+/** Left-panel list of collapsible settings groups. */
+export function SettingsNav({ active, onPick }: { active: SettingsSection | null; onPick: (s: SettingsSection) => void }) {
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(NAV.map((g) => [g.group, true])));
   return (
-    <Modal title="Settings" onClose={onClose} wide>
-      <div className="flex min-h-[60vh] gap-5">
-        <nav className="flex w-40 shrink-0 flex-col gap-0.5">
-          {TABS.map((t) => (
+    <div className="flex min-h-0 flex-1 flex-col bg-white">
+      <div className="scroll-thin flex-1 overflow-y-auto pb-6">
+        {NAV.map((g) => (
+          <div key={g.group}>
             <button
-              key={t.key}
               type="button"
-              onClick={() => setTab(t.key)}
-              className={
-                'rounded-lg px-3 py-2 text-left text-sm transition ' +
-                (tab === t.key ? 'bg-brand-action/15 font-medium text-brand-primary' : 'text-ink hover:bg-black/5')
-              }
+              onClick={() => setOpen((o) => ({ ...o, [g.group]: !o[g.group] }))}
+              className="flex w-full items-center gap-2 px-5 pb-1 pt-4 text-left text-xs font-semibold uppercase tracking-wider text-brand-link"
+              aria-expanded={open[g.group]}
             >
-              {t.label}
+              <ChevronRight size={14} className={'transition-transform ' + (open[g.group] ? 'rotate-90' : '')} />
+              {g.group}
             </button>
-          ))}
-        </nav>
-        <div className="min-w-0 flex-1">
+            {open[g.group] &&
+              g.items.map((it) => (
+                <button
+                  key={it.key}
+                  type="button"
+                  onClick={() => onPick(it.key)}
+                  className={
+                    'flex w-full items-center gap-4 px-5 py-3 text-left transition ' +
+                    (active === it.key ? 'bg-[#f0f2f5]' : 'hover:bg-[#f5f6f6]')
+                  }
+                >
+                  <span className="text-ink-muted">{it.icon}</span>
+                  <span className="min-w-0 flex-1 border-b border-black/[0.04] pb-0.5">
+                    <span className="block text-[15px] text-ink">{it.label}</span>
+                    <span className="block truncate text-xs text-ink-muted">{it.hint}</span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Main-area content of one settings section. */
+export function SettingsContent({ section }: { section: SettingsSection }) {
+  const { settings } = useAppData();
+  const item = NAV.flatMap((g) => g.items).find((i) => i.key === section)!;
+  return (
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex h-[60px] shrink-0 items-center gap-3 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
+        <span className="text-ink-muted">{item.icon}</span>
+        <h2 className="text-[17px] font-medium text-ink">{item.label}</h2>
+      </div>
+      <div className="scroll-thin flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-2xl px-6 py-6">
           {!settings ? (
             <div className="py-10 text-center text-sm text-ink-muted">Loading…</div>
           ) : (
             <>
-              {tab === 'features' && <FeaturesTab />}
-              {tab === 'hours' && <HoursTab />}
-              {tab === 'away' && <AwayTab />}
-              {tab === 'ai' && <AiTab />}
-              {tab === 'actions' && <ActionsTab />}
-              {tab === 'labels' && <LabelsTab />}
-              {tab === 'replies' && <RepliesTab />}
-              {tab === 'contacts' && <ContactsTab />}
-              {tab === 'profile' && <ProfileTab />}
+              {section === 'features' && <FeaturesTab />}
+              {section === 'notifications' && <NotificationsTab />}
+              {section === 'hours' && <HoursTab />}
+              {section === 'away' && <AwayTab />}
+              {section === 'ai' && <AiTab />}
+              {section === 'actions' && <ActionsTab />}
+              {section === 'labels' && <LabelsTab />}
+              {section === 'replies' && <RepliesTab />}
+              {section === 'contacts' && <ContactsTab />}
+              {section === 'profile' && <ProfileTab />}
             </>
           )}
         </div>
       </div>
-    </Modal>
+    </div>
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-brand-link first:mt-0">{children}</h3>;
+function SectionTitle({ children }: { children: ReactNode }) {
+  return <h3 className="mb-1 mt-6 text-xs font-semibold uppercase tracking-wider text-brand-link first:mt-0">{children}</h3>;
 }
 
 /** Save-on-change helper for a settings section. */
@@ -105,7 +198,7 @@ const FEATURE_GROUPS: Array<{ title: string; items: Array<[keyof Features, strin
       ['copyMessage', 'Copy message text'],
       ['searchInChat', 'Search inside a chat'],
       ['retryFailed', 'Retry failed messages'],
-      ['playbackSpeed', 'Voice message speed (1× / 1.5× / 2×)'],
+      ['playbackSpeed', 'Voice message speed button (1× / 1.5× / 2×)'],
     ],
   },
   {
@@ -123,7 +216,7 @@ const FEATURE_GROUPS: Array<{ title: string; items: Array<[keyof Features, strin
       ['exportChat', 'Export chat (text / PDF)'],
       ['templateManager', 'Template manager'],
       ['bulkSend', 'Bulk send'],
-      ['aiAgent', 'AI agent', 'Hides every AI button and stops the agent everywhere.'],
+      ['aiAgent', 'AI', 'Hides every AI button and stops the agent everywhere.'],
     ],
   },
 ];
@@ -134,33 +227,84 @@ function FeaturesTab() {
   const f = settings!.features;
   return (
     <div>
-      <p className="mb-3 text-xs text-ink-muted">Switch off anything you don’t use — it disappears from the app. Nothing is deleted.</p>
-      {FEATURE_GROUPS.map((g) => (
-        <div key={g.title}>
-          <SectionTitle>{g.title}</SectionTitle>
-          {g.items.map(([key, label, hint]) => (
-            <Toggle key={key} checked={f[key]} onChange={(v) => void save({ features: { [key]: v } })} label={label} hint={hint} />
-          ))}
-        </div>
-      ))}
-      <SectionTitle>Voice messages</SectionTitle>
-      <Field label="Default playback speed">
-        <div className="flex gap-1.5">
-          {[1, 1.5, 2].map((sp) => (
-            <button
-              key={sp}
-              type="button"
-              onClick={() => void save({ audio: { defaultSpeed: sp } })}
-              className={
-                'rounded-lg border px-4 py-1.5 text-sm ' +
-                (settings!.audio.defaultSpeed === sp ? 'border-brand-primary bg-brand-action/10 font-medium text-brand-primary' : 'border-gray-300 text-ink-muted')
-              }
+      <p className="mb-4 text-sm text-ink-muted">Switch off anything you don’t use — it disappears from the app. Nothing is deleted.</p>
+      <div className="rounded-xl border border-black/[0.08] px-4">
+        {FEATURE_GROUPS.map((g, i) => {
+          const on = g.items.filter(([k]) => f[k]).length;
+          return (
+            <Collapsible
+              key={g.title}
+              title={g.title}
+              defaultOpen={i === 0}
+              right={<span className="mr-2 text-xs text-ink-muted">{on}/{g.items.length} on</span>}
             >
-              {sp}×
+              {g.items.map(([key, label, hint]) => (
+                <Toggle key={key} checked={f[key]} onChange={(v) => void save({ features: { [key]: v } })} label={label} hint={hint} />
+              ))}
+            </Collapsible>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ===== Notifications & sounds =====
+
+export function RingtonePicker({ value, onChange, allowDefault }: { value: string | null; onChange: (v: string | null) => void; allowDefault?: boolean }) {
+  const options = [...(allowDefault ? [{ id: '__default', label: 'Default' }] : []), ...RINGTONES];
+  return (
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      {options.map((r) => {
+        const v = r.id === '__default' ? null : r.id;
+        const active = value === v;
+        return (
+          <div
+            key={r.id}
+            className={
+              'flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm transition ' +
+              (active ? 'border-brand-primary bg-brand-action/10 text-brand-primary' : 'border-black/10 text-ink hover:border-black/20')
+            }
+          >
+            <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => onChange(v)}>
+              {r.label}
             </button>
-          ))}
-        </div>
-      </Field>
+            {r.id !== 'none' && r.id !== '__default' && (
+              <button type="button" title="Preview" onClick={() => playRingtone(r.id)} className="text-ink-muted hover:text-brand-primary">
+                <Play size={14} />
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function NotificationsTab() {
+  const { settings } = useAppData();
+  const save = useSave();
+  return (
+    <div>
+      <SectionTitle>Default ringtone</SectionTitle>
+      <p className="mb-3 text-sm text-ink-muted">
+        For new messages in chats without their own sound. Give a chat its own sound from the chat menu → Notification sound.
+      </p>
+      <RingtonePicker value={settings!.notifications.defaultRingtone} onChange={(v) => void save({ notifications: { defaultRingtone: v ?? 'ding' } })} />
+
+      <SectionTitle>Voice messages</SectionTitle>
+      <p className="mb-3 text-sm text-ink-muted">Starting speed of voice messages. You can also change it on each message with the speed button next to ▶.</p>
+      <div className="max-w-xs">
+        <Segmented
+          value={String(settings!.audio.defaultSpeed)}
+          onChange={(v) => void save({ audio: { defaultSpeed: Number(v) } })}
+          options={[
+            { value: '1', label: '1×' },
+            { value: '1.5', label: '1.5×' },
+            { value: '2', label: '2×' },
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -315,7 +459,7 @@ function AiTab() {
         checked={ai.enabled}
         onChange={(v) => void save({ ai: { enabled: v } })}
         label={<span className="font-medium">AI agent master switch</span>}
-        hint="Off = no chat gets AI replies, whatever its own setting. You switch the agent on per chat in Contact info → AI agent."
+        hint="Off = no chat gets AI replies, whatever its own setting. Switch the agent on in each chat with the AI switch at the top of the chat."
       />
       {!settings!.features.aiAgent && <InfoNote tone="warn">The AI agent feature is hidden (Features tab).</InfoNote>}
 
@@ -422,7 +566,7 @@ function AiTab() {
 
       <SectionTitle>Chats with an agent</SectionTitle>
       {!chats && <div className="text-sm text-ink-muted">Loading…</div>}
-      {chats && chats.length === 0 && <div className="text-sm text-ink-muted">None yet. Open a chat → Contact info → AI agent.</div>}
+      {chats && chats.length === 0 && <div className="text-sm text-ink-muted">None yet. Use the AI switch at the top of a chat.</div>}
       <ul className="flex flex-col gap-1.5">
         {chats?.map((c) => (
           <li key={c.conversationId} className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 text-sm">

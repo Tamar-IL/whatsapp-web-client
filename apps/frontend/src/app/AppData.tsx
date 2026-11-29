@@ -3,7 +3,7 @@
  * saved replies, and a toast queue. Reloads itself on the server's
  * `library.changed` ping so two open tabs never disagree.
  */
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { useRealtime } from './RealtimeProvider';
 
@@ -39,6 +39,7 @@ export interface DayHours {
 export interface Settings {
   features: Features;
   audio: { defaultSpeed: number };
+  notifications: { defaultRingtone: string };
   businessHours: { timezone: string; days: Record<string, DayHours> };
   away: { enabled: boolean; text: string; when: 'outsideHours' | 'always'; cooldownHours: number };
   ai: {
@@ -90,6 +91,12 @@ interface AppDataState {
   toasts: Toast[];
   toast: (text: string, tone?: Toast['tone'], action?: Toast['action']) => void;
   dismissToast: (id: number) => void;
+  /** AI models: suggestions plus every chat model the API key can use. */
+  models: string[];
+  reloadModels: () => void;
+  /** Per-chat ringtones as last seen in the chat list (null = default). */
+  registerRingtones: (items: Array<{ id: string; ringtone: string | null }>) => void;
+  ringtoneFor: (conversationId: string | null | undefined) => string;
 }
 
 /** Until settings load, everything shows (same as the server defaults). */
@@ -127,6 +134,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [labels, setLabels] = useState<Label[]>([]);
   const [savedReplies, setSavedReplies] = useState<SavedReply[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [accountModels, setAccountModels] = useState<string[]>([]);
+  const ringtones = useRef(new Map<string, string | null>());
+  const settingsRef = useRef<Settings | null>(null);
+  settingsRef.current = settings;
+
+  const reloadModels = useCallback(() => {
+    api<{ models: string[] }>('/api/ai/models')
+      .then((r) => setAccountModels(r.models))
+      .catch(() => setAccountModels([]));
+  }, []);
+  const registerRingtones = useCallback((items: Array<{ id: string; ringtone: string | null }>) => {
+    for (const i of items) ringtones.current.set(i.id, i.ringtone);
+  }, []);
+  const ringtoneFor = useCallback(
+    (id: string | null | undefined) =>
+      (id ? ringtones.current.get(id) : null) ?? settingsRef.current?.notifications.defaultRingtone ?? 'ding',
+    [],
+  );
 
   const reloadSettings = useCallback(async () => {
     const r = await api<{ settings: Settings; aiModels: string[] }>('/api/settings');
@@ -157,6 +182,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     },
     [dismissToast],
   );
+
+  useEffect(() => {
+    if (settings?.ai.hasApiKey) reloadModels();
+  }, [settings?.ai.hasApiKey, reloadModels]);
 
   useEffect(() => {
     void reloadSettings().catch(() => undefined);
@@ -212,8 +241,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       toasts,
       toast,
       dismissToast,
+      models: [...new Set([...aiModels, ...accountModels])],
+      reloadModels,
+      registerRingtones,
+      ringtoneFor,
     }),
-    [settings, aiModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast],
+    [settings, aiModels, accountModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast, reloadModels, registerRingtones, ringtoneFor],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

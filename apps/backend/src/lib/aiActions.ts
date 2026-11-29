@@ -178,11 +178,16 @@ export interface ToolBox {
 }
 
 /** Load the enabled actions for this context and return them as model tools. */
-export async function loadToolBox(context: 'customer' | 'operator'): Promise<ToolBox> {
-  const actions = await prisma.aiAction.findMany({
-    where: { enabled: true, ...(context === 'customer' ? { allowInCustomerChats: true } : {}) },
-    orderBy: { createdAt: 'asc' },
-  });
+export async function loadToolBox(context: 'customer' | 'operator', actionIds?: string[] | null): Promise<ToolBox> {
+  // In a customer chat with its own action list, exactly those (enabled) actions;
+  // otherwise every action allowed in customer chats.
+  const where =
+    context === 'operator'
+      ? { enabled: true }
+      : Array.isArray(actionIds)
+        ? { enabled: true, id: { in: actionIds } }
+        : { enabled: true, allowInCustomerChats: true };
+  const actions = await prisma.aiAction.findMany({ where, orderBy: { createdAt: 'asc' } });
   const fns = actions.flatMap((a) => functionsFor(a).map((f) => ({ ...f, title: a.title })));
   const log: ToolBox['log'] = [];
   return {

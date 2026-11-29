@@ -9,7 +9,27 @@ import { useRealtime } from './RealtimeProvider';
 import { useAppData } from './AppData';
 import { useWindowFocus } from '../lib/useWindowFocus';
 import { Avatar } from './Avatar';
-import { Dropdown, Icons, Svg } from './ui';
+import { Dropdown } from './ui';
+import {
+  AlertCircle,
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Bot,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  MailCheck,
+  MailOpen,
+  Megaphone,
+  MessageSquarePlus,
+  Moon,
+  Pin,
+  PinOff,
+  Search,
+  Tag,
+  UserCheck,
+} from 'lucide-react';
 import { LabelPicker } from './LabelPicker';
 
 export interface ConversationListItem {
@@ -35,7 +55,8 @@ export interface ConversationListItem {
   isArchived: boolean;
   needsHuman: boolean;
   aiSuggestion: string | null;
-  ai: { enabled: boolean; activeNow: boolean; mode: string } | null;
+  ai: { enabled: boolean; activeNow: boolean; mode: string; model?: string | null } | null;
+  ringtone: string | null;
   labels: Array<{ id: string; name: string; color: string }>;
   window: { open: boolean; closesAt: string | null };
 }
@@ -88,7 +109,7 @@ export function ChatList({
   const [labelsFor, setLabelsFor] = useState<ConversationListItem | null>(null);
   const [countryCode, setCountryCode] = useState('972');
   const { socket } = useRealtime();
-  const { features, labels, toast } = useAppData();
+  const { features, labels, toast, registerRingtones } = useAppData();
 
   useEffect(() => {
     api<{ config?: { defaultCountryCode?: string } }>('/api/auth/me')
@@ -104,6 +125,7 @@ export function ChatList({
     )
       .then((r) => {
         setItems(r.conversations);
+        registerRingtones(r.conversations);
         if (!showArchived) setArchivedCount(r.archivedCount);
         setError(null);
       })
@@ -211,7 +233,7 @@ export function ChatList({
             className="flex w-full items-center justify-center gap-1.5 rounded-full bg-brand-primary
                        px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
           >
-            <span className="text-base leading-none">＋</span> New chat
+            <MessageSquarePlus size={17} strokeWidth={2} /> New chat
           </button>
         ) : (
           <form onSubmit={createChat} className="flex flex-col gap-1.5 pb-1">
@@ -266,7 +288,7 @@ export function ChatList({
       {/* Search */}
       <div className="border-b border-gray-200 p-2">
         <div className="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5">
-          <Svg d={Icons.search} className="h-4 w-4 text-ink-muted" />
+          <Search size={16} className="text-ink-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -315,7 +337,7 @@ export function ChatList({
           onClick={() => setShowArchived((v) => !v)}
           className="flex items-center gap-4 border-b border-gray-100 px-5 py-2.5 text-sm text-ink hover:bg-gray-50"
         >
-          <Svg d={showArchived ? Icons.back : Icons.archive} className="h-5 w-5 text-brand-link" />
+          {showArchived ? <ArrowLeft size={19} className="text-brand-link" /> : <Archive size={19} className="text-brand-link" />}
           <span className="flex-1 text-left font-medium">{showArchived ? 'Back to chats' : 'Archived'}</span>
           {!showArchived && <span className="text-xs font-medium text-brand-link">{archivedCount}</span>}
         </button>
@@ -418,8 +440,8 @@ function ChatRow({
     const text = last.body?.replace(/\s+/g, ' ').trim() || MEDIA_PREVIEW[last.type] || `[${last.type}]`;
     return text;
   })();
-  const originTag =
-    last?.direction === 'outbound' && last.origin === 'ai' ? '🤖 ' : last?.origin === 'away' ? '🌙 ' : last?.origin === 'bulk' ? '📣 ' : '';
+  const OriginIcon =
+    last?.direction === 'outbound' && last.origin === 'ai' ? Bot : last?.origin === 'away' ? Moon : last?.origin === 'bulk' ? Megaphone : null;
 
   return (
     <li
@@ -448,11 +470,17 @@ function ChatRow({
           <span className="flex min-w-0 items-center gap-1 truncate">
             {features.lastMessagePreview && last?.direction === 'outbound' && (
               <span className={'shrink-0 text-xs ' + (last.status === 'read' ? 'text-check-read' : last.status === 'failed' ? 'text-red-500' : '')}>
-                {last.status === 'failed' ? '⚠' : last.status === 'read' || last.status === 'delivered' ? '✓✓' : '✓'}
+                {last.status === 'failed' ? (
+                  <AlertCircle size={14} />
+                ) : last.status === 'read' || last.status === 'delivered' ? (
+                  <CheckCheck size={16} />
+                ) : (
+                  <Check size={16} />
+                )}
               </span>
             )}
-            <span className="truncate">
-              {originTag}
+            {OriginIcon && <OriginIcon size={14} className="shrink-0" />}
+            <span className="truncate" dir="auto">
               {preview}
             </span>
           </span>
@@ -469,10 +497,10 @@ function ChatRow({
             )}
             {features.aiAgent && c.ai?.enabled && (
               <span title={c.ai.activeNow ? `AI agent on (${c.ai.mode === 'auto' ? 'auto-reply' : 'drafts'})` : 'AI agent set up, outside its active dates'} className={c.ai.activeNow ? '' : 'opacity-40'}>
-                <Svg d={Icons.robot} className="h-4 w-4 text-brand-link" />
+                <Bot size={16} strokeWidth={1.8} className="text-brand-link" />
               </span>
             )}
-            {features.pinChats && c.isPinned && <Svg d={Icons.pin} className="h-4 w-4 rotate-45 text-ink-muted" />}
+            {features.pinChats && c.isPinned && <Pin size={15} className="text-ink-muted" />}
             {unreadCount > 0 ? (
               <span className="rounded-full bg-brand-action px-1.5 text-xs font-semibold text-white">{unreadCount}</span>
             ) : unread ? (
@@ -482,35 +510,35 @@ function ChatRow({
               className="w-5 opacity-0 transition group-hover:opacity-100 data-[open=true]:opacity-100"
               trigger={
                 <span className="block text-ink-muted hover:text-ink" title="Chat options">
-                  <Svg d={Icons.chevron} className="h-5 w-5" />
+                  <ChevronDown size={20} />
                 </span>
               }
               items={[
                 {
                   label: c.isPinned ? 'Unpin chat' : 'Pin chat',
-                  icon: '📌',
+                  icon: c.isPinned ? <PinOff size={16} /> : <Pin size={16} />,
                   hidden: !features.pinChats || c.isArchived,
                   onClick: () => onPatch(c, { isPinned: !c.isPinned }),
                 },
                 {
                   label: c.isArchived ? 'Unarchive chat' : 'Archive chat',
-                  icon: '🗄',
+                  icon: c.isArchived ? <ArchiveRestore size={16} /> : <Archive size={16} />,
                   hidden: !features.archive,
                   onClick: () => onPatch(c, { isArchived: !c.isArchived }, c.isArchived ? 'Chat unarchived' : 'Chat archived'),
                 },
                 {
                   label: unread ? 'Mark as read' : 'Mark as unread',
-                  icon: '●',
+                  icon: unread ? <MailCheck size={16} /> : <MailOpen size={16} />,
                   hidden: !features.markUnread,
                   onClick: () =>
                     unread
                       ? void api(`/api/conversations/${c.id}/read`, { method: 'POST' }).then(() => onPatch(c, { markedUnread: false }))
                       : onPatch(c, { markedUnread: true }),
                 },
-                { label: 'Labels…', icon: '🏷', hidden: !features.labels, onClick: onLabels },
+                { label: 'Labels…', icon: <Tag size={16} />, hidden: !features.labels, onClick: onLabels },
                 {
                   label: 'Clear “needs you”',
-                  icon: '✓',
+                  icon: <UserCheck size={16} />,
                   hidden: !features.aiAgent || !c.needsHuman,
                   onClick: () => onPatch(c, { needsHuman: false }),
                 },

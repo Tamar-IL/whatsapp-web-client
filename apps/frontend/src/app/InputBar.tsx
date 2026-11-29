@@ -25,7 +25,7 @@ import { TemplateModal } from './TemplateModal';
 import { RichText } from '../lib/richText';
 import type { ChatMessage } from './ConversationView';
 import { useAppData } from './AppData';
-import { Icons, Svg } from './ui';
+import { Clock3, FileText, ListChecks, Paperclip, SendHorizontal, Smile, Sparkles } from 'lucide-react';
 
 /**
  * Emoji offered by the picker, in the order they appear.
@@ -836,7 +836,7 @@ export function InputBar({
           {stagedPreview ? (
             <img src={stagedPreview} alt="preview" className="h-12 w-12 rounded object-cover" />
           ) : (
-            <span className="text-2xl">📎</span>
+            <Paperclip size={24} className="text-ink-muted" />
           )}
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium text-ink">{staged.name}</div>
@@ -895,9 +895,7 @@ export function InputBar({
             {sending ? (
               <span className="text-sm">…</span>
             ) : (
-              <svg viewBox="0 0 24 24" className="h-6 w-6 -scale-x-100 fill-current">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-              </svg>
+              <SendHorizontal size={24} strokeWidth={1.8} className="-scale-x-100" />
             )}
           </button>
           <button
@@ -905,9 +903,9 @@ export function InputBar({
             title="Attach a file"
             onClick={() => fileRef.current?.click()}
             disabled={sending}
-            className="shrink-0 text-xl leading-none text-ink-muted hover:text-brand-primary disabled:opacity-50"
+            className="shrink-0 leading-none text-ink-muted hover:text-brand-primary disabled:opacity-50"
           >
-            📎
+            <Paperclip size={21} strokeWidth={1.8} />
           </button>
           {/* Schedule send — text, and files too when "Schedule files" is on */}
           {(!staged || features.scheduleMedia) && (
@@ -921,9 +919,7 @@ export function InputBar({
                 (showSchedule ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
               }
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5 3 .75-1.23-4.25-2.52V7z" />
-              </svg>
+              <Clock3 size={21} strokeWidth={1.8} />
             </button>
           )}
           {/* Quick-reply buttons — text only, like scheduling: WhatsApp has no
@@ -941,9 +937,7 @@ export function InputBar({
                 (showButtons ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
               }
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                <path d="M4 5h16a2 2 0 012 2v3a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm0 2v3h16V7H4zm0 7h16a2 2 0 012 2v3a2 2 0 01-2 2H4a2 2 0 01-2-2v-3a2 2 0 012-2zm0 2v3h16v-3H4z" />
-              </svg>
+              <ListChecks size={21} strokeWidth={1.8} />
             </button>
           )}
           {/* Emoji — next to the clock. Stays available with a file staged, so
@@ -961,9 +955,7 @@ export function InputBar({
               (showEmoji ? 'text-brand-primary' : 'text-ink-muted hover:text-brand-primary')
             }
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-              <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zM8.5 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm7 0a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM12 17.5c2.33 0 4.31-1.46 5-3.5H7c.69 2.04 2.67 3.5 5 3.5z" />
-            </svg>
+            <Smile size={21} strokeWidth={1.8} />
           </button>
           {/* Templates — also reachable while the window is open, so a stock
               greeting doesn't have to be retyped just because the chat is live. */}
@@ -975,9 +967,7 @@ export function InputBar({
             disabled={sending}
             className="shrink-0 leading-none text-ink-muted transition hover:text-brand-primary disabled:opacity-50"
           >
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 7V3.5L18.5 9H13zM8 13h8v1.5H8V13zm0 3.5h8V18H8v-1.5z" />
-            </svg>
+            <FileText size={21} strokeWidth={1.8} />
           </button>
           {features.aiAgent && !staged && (
             <button
@@ -991,7 +981,7 @@ export function InputBar({
                 (drafting ? 'animate-pulse text-amber-500' : 'text-ink-muted hover:text-amber-600')
               }
             >
-              <Svg d={Icons.sparkle} />
+              <Sparkles size={21} strokeWidth={1.8} />
             </button>
           )}
           <textarea

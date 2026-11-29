@@ -71,17 +71,19 @@ async function complete(
   messages: Msg[],
   toolbox: ToolBox | null,
   json: boolean,
+  modelOverride?: string | null,
 ): Promise<string> {
+  const model = modelOverride?.trim() || s.ai.model;
   const client = clientFor(s);
   if (!client) throw new Error('No OpenAI API key is set (Settings → AI agent).');
   const convo = [...messages];
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const allowTools = toolbox && toolbox.tools.length > 0 && round < MAX_TOOL_ROUNDS;
     const r = await client.chat.completions.create({
-      model: s.ai.model,
+      model,
       messages: convo,
       max_completion_tokens: 8000,
-      ...(isReasoningModel(s.ai.model) ? { reasoning_effort: s.ai.effort } : {}),
+      ...(isReasoningModel(model) ? { reasoning_effort: s.ai.effort } : {}),
       ...(allowTools ? { tools: toolbox!.tools } : {}),
       ...(json ? { response_format: DECISION_FORMAT } : {}),
     });
@@ -199,7 +201,7 @@ export async function decide(
   const now = new Date().toLocaleString('he-IL', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' });
   const name = conv.contact.displayName ?? conv.contact.profileName ?? 'the customer';
   const cfg = conv.aiConfig;
-  const toolbox = await loadToolBox('customer');
+  const toolbox = await loadToolBox('customer', Array.isArray(cfg?.actionIds) ? (cfg!.actionIds as string[]) : null);
   const system =
     `You are the WhatsApp assistant of a business, writing directly to a customer on the business's behalf. ` +
     `Each message below starts with its date and time in [brackets]; never write those brackets yourself.\n\n` +
@@ -216,7 +218,7 @@ export async function decide(
     section('Labels on this chat', conv.labels.map((l) => l.label.name).join(', ')) +
     section('Extra instruction for this answer', opts.extraInstruction);
 
-  const raw = await complete(s, [{ role: 'system', content: system }, ...transcript], toolbox, true);
+  const raw = await complete(s, [{ role: 'system', content: system }, ...transcript], toolbox, true, cfg?.model);
   let out: AiDecision;
   try {
     out = JSON.parse(raw) as AiDecision;
@@ -234,6 +236,7 @@ export async function decide(
 export async function askAssistant(
   history: Array<{ role: 'user' | 'assistant'; content: string }>,
   conversationId?: string | null,
+  model?: string | null,
 ): Promise<{ answer: string; actionsUsed: ToolBox['log'] }> {
   const s = await getSettings();
   const toolbox = await loadToolBox('operator');
@@ -257,7 +260,7 @@ export async function askAssistant(
     `Current time: ${new Date().toLocaleString('he-IL', { timeZone: tz })} (${tz}).` +
     section('About the business', s.ai.businessInfo) +
     chatContext;
-  const answer = await complete(s, [{ role: 'system', content: system }, ...history.slice(-20)], toolbox, false);
+  const answer = await complete(s, [{ role: 'system', content: system }, ...history.slice(-30)], toolbox, false, model);
   return { answer: answer.trim(), actionsUsed: toolbox.log };
 }
 
