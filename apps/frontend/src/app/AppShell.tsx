@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, BellOff, FileText, LogOut, Megaphone, MoreVertical, Settings as SettingsIcon, Sparkles, Star, X } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, BellOff, FileText, LogOut, Megaphone, MessageCircle, Settings as SettingsIcon, Sparkles, Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ChatList } from './ChatList';
@@ -11,7 +11,7 @@ import { TemplateManager } from './TemplateManager';
 import { BulkSendModal } from './BulkSendModal';
 import { StarredList } from './StarredModal';
 import { AskAiPanel } from './AskAiPanel';
-import { Dropdown, IconButton, PageHost } from './ui';
+import { PageHost } from './ui';
 import { isWindowFocused } from '../lib/useWindowFocus';
 import { isNotificationMuted, playMessageDing, setNotificationMuted } from '../lib/sound';
 
@@ -96,9 +96,9 @@ function Layout() {
     }
   }
 
-  function backToChats() {
+  function backToChatsAll() {
     setSide('chats');
-    if (main === 'settings') setMain('chat');
+    setMain('chat');
   }
 
   const onJumped = useCallback(() => setJumpTo(null), []);
@@ -109,48 +109,50 @@ function Layout() {
       <ConnectionBanner status={status} />
 
       <div className="flex flex-1 overflow-hidden">
+        {/* Side bar: every section one click away (instead of a ⋮ menu) */}
+        <nav className="flex w-[64px] shrink-0 flex-col items-center gap-1 border-r border-black/[0.08] bg-[#f0f2f5] py-3">
+          <RailButton label="Chats" active={side === 'chats' && main === 'chat'} onClick={backToChatsAll}>
+            <MessageCircle {...HI} />
+          </RailButton>
+          {features.starMessages && (
+            <RailButton label="Starred" active={side === 'starred'} onClick={() => { setSide('starred'); if (main === 'settings') setMain('chat'); }}>
+              <Star {...HI} />
+            </RailButton>
+          )}
+          {features.aiAgent && (
+            <RailButton label="Ask AI" active={askOpen} onClick={() => setAskOpen((v) => !v)}>
+              <Sparkles {...HI} />
+            </RailButton>
+          )}
+          {features.templateManager && (
+            <RailButton label="Templates" active={main === 'templates'} onClick={() => { setSide('chats'); setMain('templates'); }}>
+              <FileText {...HI} />
+            </RailButton>
+          )}
+          {features.bulkSend && (
+            <RailButton label="Bulk send" active={main === 'bulk'} onClick={() => { setSide('chats'); setMain('bulk'); }}>
+              <Megaphone {...HI} />
+            </RailButton>
+          )}
+          <div className="flex-1" />
+          <RailButton label={muted ? 'Sounds off' : 'Sounds on'} onClick={toggleMute}>
+            {muted ? <BellOff {...HI} /> : <Bell {...HI} />}
+          </RailButton>
+          <RailButton label="Settings" active={side === 'settings'} onClick={() => openSettings()}>
+            <SettingsIcon {...HI} />
+          </RailButton>
+          <RailButton label="Sign out" onClick={() => void logout()}>
+            <LogOut {...HI} />
+          </RailButton>
+        </nav>
         {/* Left column: chat list, or a side bar (settings, starred) in its place */}
         <aside className="flex w-[360px] shrink-0 flex-col border-r border-gray-200 bg-chat-list">
-          {side === 'chats' ? (
-            <header className="flex items-center justify-between bg-brand-primary px-3 py-2 text-white">
-              <span className="truncate pl-1 text-sm font-medium">{user?.email}</span>
-              <div className="ml-2 flex shrink-0 items-center gap-0.5">
-                {features.aiAgent && (
-                  <IconButton light title="Ask AI" onClick={() => setAskOpen((v) => !v)}>
-                    <Sparkles {...HI} />
-                  </IconButton>
-                )}
-                {features.starMessages && (
-                  <IconButton light title="Starred messages" onClick={() => setSide('starred')}>
-                    <Star {...HI} />
-                  </IconButton>
-                )}
-                <IconButton light title={muted ? 'Sounds off — click to turn on' : 'Sounds on — click to mute'} onClick={toggleMute}>
-                  {muted ? <BellOff {...HI} /> : <Bell {...HI} />}
-                </IconButton>
-                <Dropdown
-                  trigger={
-                    <IconButton light title="Menu">
-                      <MoreVertical {...HI} />
-                    </IconButton>
-                  }
-                  items={[
-                    { label: 'Templates', icon: <FileText size={16} />, hidden: !features.templateManager, onClick: () => setMain('templates') },
-                    { label: 'Bulk send', icon: <Megaphone size={16} />, hidden: !features.bulkSend, onClick: () => setMain('bulk') },
-                    { label: 'Settings', icon: <SettingsIcon size={16} />, onClick: () => openSettings() },
-                    { label: 'Sign out', icon: <LogOut size={16} />, onClick: () => void logout() },
-                  ]}
-                />
-              </div>
-            </header>
-          ) : (
-            <header className="flex h-[52px] items-center gap-3 bg-brand-primary px-3 text-white">
-              <IconButton light title="Back to chats" onClick={backToChats}>
-                <ArrowLeft {...HI} />
-              </IconButton>
-              <span className="text-[15px] font-medium">{side === 'settings' ? 'Settings' : 'Starred messages'}</span>
-            </header>
-          )}
+          <header className="flex h-[52px] shrink-0 items-center gap-3 bg-brand-primary px-4 text-white">
+            <span className="flex-1 truncate text-[15px] font-medium">
+              {side === 'settings' ? 'Settings' : side === 'starred' ? 'Starred messages' : 'Chats'}
+            </span>
+            {side === 'chats' && <span className="truncate text-xs text-white/75">{user?.email}</span>}
+          </header>
           {side === 'chats' && <ChatList selectedId={main === 'chat' ? selectedId : null} onSelect={openChat} />}
           {side === 'settings' && (
             <SettingsNav
@@ -206,6 +208,25 @@ function Layout() {
         {askOpen && features.aiAgent && <AskAiPanel conversationId={main === 'chat' ? selectedId : null} onClose={() => setAskOpen(false)} />}
       </div>
     </div>
+  );
+}
+
+/** One item of the left side bar: icon with its name underneath. */
+function RailButton({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      aria-label={label}
+      className={
+        'flex w-[56px] flex-col items-center gap-0.5 rounded-xl py-1.5 transition ' +
+        (active ? 'bg-black/[0.08] text-brand-primary' : 'text-ink-muted hover:bg-black/[0.05] hover:text-ink')
+      }
+    >
+      {children}
+      <span className="text-[10px] leading-tight">{label}</span>
+    </button>
   );
 }
 
