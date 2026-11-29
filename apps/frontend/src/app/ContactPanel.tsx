@@ -8,7 +8,7 @@ import { api } from '../api/client';
 import { useAppData } from './AppData';
 import { LabelPicker } from './LabelPicker';
 import { BellRing, Headset, ChevronRight } from 'lucide-react';
-import { CloseButton, ErrorNote, Field, PrimaryButton, Toggle, inputCls } from './ui';
+import { CloseButton, ErrorNote, Field, LabelChip, PrimaryButton, Toggle, inputCls } from './ui';
 import { RingtonePicker } from './SettingsModal';
 import type { ConversationListItem } from './ChatList';
 
@@ -57,6 +57,18 @@ export function ContactPanel({
       setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function removeLabel(labelId: string) {
+    try {
+      await api(`/api/conversations/${detail.id}/labels`, {
+        method: 'PUT',
+        body: { labelIds: detail.labels.filter((l) => l.id !== labelId).map((l) => l.id) },
+      });
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
 
@@ -132,9 +144,7 @@ export function ContactPanel({
             <div className="flex flex-wrap gap-1.5">
               {detail.labels.length === 0 && <span className="text-xs text-ink-muted">No labels</span>}
               {detail.labels.map((l) => (
-                <span key={l.id} className="rounded px-2 py-0.5 text-xs font-medium text-white" style={{ backgroundColor: l.color }}>
-                  {l.name}
-                </span>
+                <LabelChip key={l.id} large name={l.name} color={l.color} onRemove={() => void removeLabel(l.id)} />
               ))}
             </div>
           </section>

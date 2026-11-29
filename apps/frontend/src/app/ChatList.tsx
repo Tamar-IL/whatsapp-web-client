@@ -8,7 +8,7 @@ import { api } from '../api/client';
 import { useRealtime } from './RealtimeProvider';
 import { useAppData } from './AppData';
 import { useWindowFocus } from '../lib/useWindowFocus';
-import { Dropdown, formatWhen } from './ui';
+import { Dropdown, LabelChip, formatWhen } from './ui';
 import { labelFits } from './AppData';
 import {
   AlertCircle,
@@ -220,6 +220,17 @@ export function ChatList({
     });
   }, [items, query, filter, labelFilter]);
 
+  async function removeLabel(c: ConversationListItem, labelId: string) {
+    const rest = c.labels.filter((l) => l.id !== labelId);
+    setItems((prev) => prev?.map((x) => (x.id === c.id ? { ...x, labels: rest } : x)) ?? null);
+    try {
+      await api(`/api/conversations/${c.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+    } catch (e) {
+      toast((e as Error).message || 'Could not remove the label.', 'error');
+      load();
+    }
+  }
+
   async function patch(c: ConversationListItem, body: Record<string, boolean>, msg?: string) {
     try {
       await api(`/api/conversations/${c.id}`, { method: 'PATCH', body });
@@ -420,6 +431,7 @@ export function ChatList({
                 onSelect={() => onSelect(c.id)}
                 onPatch={patch}
                 onLabels={() => setLabelsFor(c)}
+                onRemoveLabel={(labelId) => void removeLabel(c, labelId)}
               />
             ))}
           </ul>
@@ -501,12 +513,14 @@ function ChatRow({
   onSelect,
   onPatch,
   onLabels,
+  onRemoveLabel,
 }: {
   c: ConversationListItem;
   selected: boolean;
   onSelect: () => void;
   onPatch: (c: ConversationListItem, body: Record<string, boolean>, msg?: string) => void;
   onLabels: () => void;
+  onRemoveLabel: (labelId: string) => void;
 }) {
   const { features } = useAppData();
   const name = displayName(c);
@@ -627,13 +641,7 @@ function ChatRow({
         {features.labels && c.labels.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {c.labels.map((l) => (
-              <span
-                key={l.id}
-                className="rounded px-1.5 py-px text-[10px] font-medium text-white"
-                style={{ backgroundColor: l.color }}
-              >
-                {l.name}
-              </span>
+              <LabelChip key={l.id} name={l.name} color={l.color} onRemove={() => onRemoveLabel(l.id)} />
             ))}
           </div>
         )}

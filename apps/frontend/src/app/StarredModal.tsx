@@ -3,7 +3,7 @@
  * customer (each group folds open / closed). Click a message to jump to it.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Star } from 'lucide-react';
+import { ChevronDown, Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import { formatWhen } from './ui';
 
@@ -89,8 +89,8 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
             {open && (
               <ul>
                 {g.items.map((m) => (
-                  <li key={m.id} className="group border-t border-black/[0.04] hover:bg-[#f5f6f6]">
-                    <button type="button" className="block w-full pl-6 pr-4 pt-2.5 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
+                  <li key={m.id} className="group relative border-t border-black/[0.04] hover:bg-[#f5f6f6]">
+                    <button type="button" className="block w-full py-2.5 pl-6 pr-10 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
                       <div className="flex items-center justify-between text-xs text-ink-muted">
                         <span>{m.direction === 'outbound' ? 'You' : g.contactName}</span>
                         <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
@@ -102,9 +102,11 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
                     <button
                       type="button"
                       onClick={() => void unstar(m.id)}
-                      className="mb-2 ml-6 mt-1 flex items-center gap-1 text-[11px] text-ink-muted opacity-0 transition hover:text-red-600 group-hover:opacity-100"
+                      title="Unstar"
+                      aria-label="Unstar"
+                      className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
                     >
-                      <Star size={11} /> Unstar
+                      <X size={13} strokeWidth={2.2} />
                     </button>
                   </li>
                 ))}

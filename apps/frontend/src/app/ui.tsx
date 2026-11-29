@@ -107,6 +107,71 @@ export function CloseButton({ onClick, title = 'Close' }: { onClick: () => void;
   );
 }
 
+/**
+ * A coloured label tag. With `onRemove`, hovering shows a small ✕ inside the
+ * tag that takes the label off (the click never reaches what's underneath).
+ */
+export function LabelChip({
+  name,
+  color,
+  onRemove,
+  large,
+}: {
+  name: string;
+  color: string;
+  onRemove?: () => void;
+  large?: boolean;
+}) {
+  return (
+    <span
+      className={
+        'group/chip inline-flex items-center rounded font-medium text-white ' +
+        (large ? 'px-2 py-0.5 text-xs' : 'px-1.5 py-px text-[10px]')
+      }
+      style={{ backgroundColor: color }}
+    >
+      {name}
+      {onRemove && (
+        <button
+          type="button"
+          title={`Remove “${name}”`}
+          aria-label={`Remove label ${name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="-mr-0.5 ml-0 flex w-0 items-center justify-center overflow-hidden rounded-sm opacity-0 transition-all hover:bg-black/20 focus:ml-1 focus:w-3 focus:opacity-100 group-hover/chip:ml-1 group-hover/chip:w-3 group-hover/chip:opacity-100"
+        >
+          <X size={large ? 11 : 9} strokeWidth={3} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A small status icon (pinned / starred) that turns into a ✕ on hover, so it
+ * can be taken off right where it is shown.
+ */
+export function RemovableIcon({ icon, title, onRemove }: { icon: ReactNode; title: string; onRemove?: () => void }) {
+  if (!onRemove) return <>{icon}</>;
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        onRemove();
+      }}
+      className="group/ri relative inline-flex h-3.5 w-3.5 items-center justify-center rounded-full hover:bg-black/10 hover:text-red-600"
+    >
+      <span className="inline-flex group-hover/ri:hidden">{icon}</span>
+      <X size={10} strokeWidth={3} className="hidden group-hover/ri:inline" />
+    </button>
+  );
+}
+
 export function BackButton({ onClick, title = 'Back' }: { onClick: () => void; title?: string }) {
   return (
     <button

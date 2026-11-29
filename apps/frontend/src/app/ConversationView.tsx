@@ -13,7 +13,7 @@ import { isWindowFocused, useWindowFocus } from '../lib/useWindowFocus';
 import { ContactPanel, type ConversationDetail } from './ContactPanel';
 import { ForwardModal } from './ForwardModal';
 import { LabelPicker } from './LabelPicker';
-import { Dropdown, IconButton, Modal, Toggle, copyText } from './ui';
+import { Dropdown, IconButton, LabelChip, Modal, RemovableIcon, Toggle, copyText } from './ui';
 import {
   Archive,
   ArchiveRestore,
@@ -558,6 +558,17 @@ export function ConversationView({
     }
   }
 
+  async function removeMessageLabel(m: ChatMessage, labelId: string) {
+    const rest = (m.labels ?? []).filter((l) => l.id !== labelId);
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: rest } : x)));
+    try {
+      await api(`/api/messages/${m.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+    } catch (e) {
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: m.labels } : x)));
+      toast((e as Error).message || 'Could not remove the label.', 'error');
+    }
+  }
+
   async function retry(m: ChatMessage) {
     try {
       const r = await api<{ message: ChatMessage }>(`/api/messages/${m.id}/retry`, { method: 'POST' });
@@ -818,6 +829,7 @@ export function ConversationView({
                     onFlag={(b) => void flagMessage(m, b)}
                     onForward={() => setForwarding(m)}
                     onLabels={() => setLabelsFor(m)}
+                    onRemoveLabel={(id) => void removeMessageLabel(m, id)}
                     onRetry={() => void retry(m)}
                     onCopy={() => void copyText(m.body ?? '').then((ok) => toast(ok ? 'Copied' : 'Could not copy', ok ? 'ok' : 'error'))}
                   />
@@ -1024,7 +1036,7 @@ function PinnedMenu({
                   aria-label="Unpin"
                   className="mt-1.5 shrink-0 rounded-full p-1.5 text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
                 >
-                  <PinOff size={14} />
+                  <X size={13} strokeWidth={2.2} />
                 </button>
               </li>
             ))}
@@ -1094,6 +1106,7 @@ function Bubble({
   onFlag,
   onForward,
   onLabels,
+  onRemoveLabel,
   onRetry,
   onCopy,
 }: {
@@ -1107,6 +1120,7 @@ function Bubble({
   onFlag: (b: { isPinned?: boolean; isStarred?: boolean }) => void;
   onForward: () => void;
   onLabels: () => void;
+  onRemoveLabel: (labelId: string) => void;
   onRetry: () => void;
   onCopy: () => void;
 }) {
@@ -1205,9 +1219,7 @@ function Bubble({
         {features.labels && message.labels && message.labels.length > 0 && (
           <div className="mb-1 flex flex-wrap gap-1 pr-5">
             {message.labels.map((l) => (
-              <span key={l.id} className="rounded px-1.5 py-px text-[10px] font-medium text-white" style={{ backgroundColor: l.color }}>
-                {l.name}
-              </span>
+              <LabelChip key={l.id} name={l.name} color={l.color} onRemove={() => onRemoveLabel(l.id)} />
             ))}
           </div>
         )}
@@ -1218,8 +1230,12 @@ function Bubble({
             {searchTerm ? <Highlight text={message.body} term={searchTerm} /> : <RichText text={message.body} />}
           </div>}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-ink-muted">
-          {message.isPinned && features.pinMessages && <Pin size={11} />}
-          {message.isStarred && features.starMessages && <Star size={11} className="fill-current" />}
+          {message.isPinned && features.pinMessages && (
+            <RemovableIcon icon={<Pin size={11} />} title="Unpin" onRemove={() => onFlag({ isPinned: false })} />
+          )}
+          {message.isStarred && features.starMessages && (
+            <RemovableIcon icon={<Star size={11} className="fill-current" />} title="Unstar" onRemove={() => onFlag({ isStarred: false })} />
+          )}
           {/* Hover shows the full date — the bubble itself only has room for the
               time, and the day separator above may have scrolled out of view. */}
           <span title={new Date(message.sentAt).toLocaleString('he-IL')}>{time}</span>
