@@ -9,13 +9,14 @@ import { useRealtime } from './RealtimeProvider';
 import { useAppData } from './AppData';
 import { useWindowFocus } from '../lib/useWindowFocus';
 import { Avatar } from './Avatar';
-import { Dropdown } from './ui';
+import { Dropdown, formatWhen } from './ui';
+import { labelFits } from './AppData';
 import {
   AlertCircle,
   Archive,
   ArchiveRestore,
   ArrowLeft,
-  Bot,
+  Headset,
   Check,
   CheckCheck,
   ChevronDown,
@@ -87,12 +88,27 @@ function listTime(iso: string): string {
 
 type Filter = 'all' | 'unread' | 'needs' | 'ai';
 
+/** A message carrying a label (shown under the chats when that label is picked). */
+interface LabeledMessage {
+  id: string;
+  conversationId: string;
+  contactName: string;
+  body: string | null;
+  type: string;
+  direction: string;
+  mediaName: string | null;
+  sentAt: string;
+}
+
 export function ChatList({
   selectedId,
   onSelect,
+  onOpenMessage,
 }: {
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Open a chat and jump to one message in it. */
+  onOpenMessage?: (conversationId: string, messageId: string) => void;
 }) {
   const [items, setItems] = useState<ConversationListItem[] | null>(null);
   const [archivedCount, setArchivedCount] = useState(0);
@@ -160,6 +176,32 @@ export function ChatList({
   useEffect(() => {
     if (labelFilter && (!features.labels || !labels.some((l) => l.id === labelFilter))) setLabelFilter(null);
   }, [labelFilter, labels, features.labels]);
+
+  // A label for messages: list the messages carrying it, each a link to the message.
+  const activeLabel = labelFilter ? labels.find((l) => l.id === labelFilter) ?? null : null;
+  const showsMessages = Boolean(activeLabel && labelFits(activeLabel, 'message'));
+  const showsChats = !activeLabel || labelFits(activeLabel, 'chat');
+  const [labeledMsgs, setLabeledMsgs] = useState<LabeledMessage[] | null>(null);
+  useEffect(() => {
+    if (!showsMessages || !labelFilter) {
+      setLabeledMsgs(null);
+      return;
+    }
+    let live = true;
+    api<{ messages: LabeledMessage[] }>(`/api/messages/labeled?labelId=${encodeURIComponent(labelFilter)}`)
+      .then((r) => live && setLabeledMsgs(r.messages))
+      .catch(() => live && setLabeledMsgs([]));
+    return () => {
+      live = false;
+    };
+    // `labels` changes whenever a label is put on / taken off a message.
+  }, [showsMessages, labelFilter, labels]);
+  const shownMsgs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (labeledMsgs ?? []).filter(
+      (m) => !q || m.contactName.toLowerCase().includes(q) || (m.body ?? '').toLowerCase().includes(q),
+    );
+  }, [labeledMsgs, query]);
 
   const filtered = useMemo(() => {
     if (!items) return null;
@@ -363,13 +405,13 @@ export function ChatList({
           </div>
         )}
 
-        {!error && filtered && items && items.length > 0 && filtered.length === 0 && (
+        {!error && showsChats && !showsMessages && filtered && items && items.length > 0 && filtered.length === 0 && (
           <div className="p-6 text-center text-sm text-ink-muted">
             {query ? `No chats match “${query}”.` : 'No chats in this filter.'}
           </div>
         )}
 
-        {!error && filtered && filtered.length > 0 && (
+        {!error && showsChats && filtered && filtered.length > 0 && (
           <ul>
             {filtered.map((c) => (
               <ChatRow
@@ -382,6 +424,48 @@ export function ChatList({
               />
             ))}
           </ul>
+        )}
+
+        {/* Messages carrying the picked label */}
+        {!error && showsMessages && activeLabel && (
+          <div>
+            <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-black/[0.05] bg-chat-list px-4 py-1.5 text-xs font-medium text-ink-muted">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeLabel.color }} />
+              Messages labelled “{activeLabel.name}”
+              {labeledMsgs && <span className="ml-auto tabular-nums">{shownMsgs.length}</span>}
+            </div>
+            {!labeledMsgs && <div className="p-4 text-center text-xs text-ink-muted">Loading…</div>}
+            {labeledMsgs && shownMsgs.length === 0 && (
+              <div className="p-5 text-center text-xs text-ink-muted">
+                {query ? `No messages match “${query}”.` : 'No messages with this label yet. Open a message’s menu and choose Labels….'}
+              </div>
+            )}
+            <ul>
+              {shownMsgs.map((m) => (
+                <li key={m.id} className="border-b border-black/[0.05] bg-white hover:bg-[#f5f6f6]">
+                  <a
+                    href={`#msg-${m.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenMessage?.(m.conversationId, m.id);
+                    }}
+                    className="block px-4 py-2.5"
+                    title="Go to this message"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span className="truncate font-medium text-brand-primary">
+                        {m.direction === 'outbound' ? `You → ${m.contactName}` : m.contactName}
+                      </span>
+                      <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
+                    </div>
+                    <div dir="auto" className="mt-0.5 line-clamp-2 whitespace-pre-wrap break-words text-sm text-ink">
+                      {m.body || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
 
@@ -441,7 +525,7 @@ function ChatRow({
     return text;
   })();
   const OriginIcon =
-    last?.direction === 'outbound' && last.origin === 'ai' ? Bot : last?.origin === 'away' ? Moon : last?.origin === 'bulk' ? Megaphone : null;
+    last?.direction === 'outbound' && last.origin === 'ai' ? Headset : last?.origin === 'away' ? Moon : last?.origin === 'bulk' ? Megaphone : null;
 
   return (
     <li
@@ -498,7 +582,7 @@ function ChatRow({
             )}
             {features.aiAgent && c.ai?.enabled && (
               <span title={c.ai.activeNow ? `AI agent on (${c.ai.mode === 'auto' ? 'auto-reply' : 'drafts'})` : 'AI agent set up, outside its active dates'} className={c.ai.activeNow ? '' : 'opacity-40'}>
-                <Bot size={16} strokeWidth={1.8} className="text-brand-link" />
+                <Headset size={16} strokeWidth={1.8} className="text-brand-link" />
               </span>
             )}
             {features.pinChats && c.isPinned && <Pin size={15} className="text-ink-muted" />}

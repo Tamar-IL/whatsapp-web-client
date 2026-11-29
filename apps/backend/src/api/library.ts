@@ -44,6 +44,8 @@ const labelSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
   sortOrder: z.number().int().optional(),
+  /** What it can be put on: chats, messages, or both. */
+  scope: z.enum(['chat', 'message', 'both']).optional(),
 });
 
 labelsRouter.get(
@@ -51,10 +53,18 @@ labelsRouter.get(
   asyncHandler(async (_req, res) => {
     const labels = await prisma.label.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      include: { _count: { select: { conversations: true } } },
+      include: { _count: { select: { conversations: true, messages: true } } },
     });
     res.json({
-      labels: labels.map((l) => ({ id: l.id, name: l.name, color: l.color, sortOrder: l.sortOrder, count: l._count.conversations })),
+      labels: labels.map((l) => ({
+        id: l.id,
+        name: l.name,
+        color: l.color,
+        sortOrder: l.sortOrder,
+        scope: l.scope,
+        count: l._count.conversations,
+        messageCount: l._count.messages,
+      })),
     });
   }),
 );

@@ -1,7 +1,11 @@
-/** Starred messages across all chats — shown in the left side bar; click one to jump to it. */
-import { useEffect, useState } from 'react';
-import { Star } from 'lucide-react';
+/**
+ * Starred messages across all chats — shown in the left side bar, grouped by
+ * customer (each group folds open / closed). Click a message to jump to it.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Star } from 'lucide-react';
 import { api } from '../api/client';
+import { Avatar } from './Avatar';
 import { formatWhen } from './ui';
 
 interface StarredItem {
@@ -15,9 +19,17 @@ interface StarredItem {
   sentAt: string;
 }
 
+interface Group {
+  conversationId: string;
+  contactName: string;
+  items: StarredItem[];
+}
+
 export function StarredList({ onOpen }: { onOpen: (conversationId: string, messageId: string) => void }) {
   const [items, setItems] = useState<StarredItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Groups the user folded closed (all open by default). */
+  const [closed, setClosed] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     api<{ starred: StarredItem[] }>('/api/messages/starred')
@@ -25,9 +37,30 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
       .catch((e: Error) => setError(e.message));
   }, []);
 
+  // The list comes newest-star first, so groups keep that order too: the
+  // customer starred most recently is on top.
+  const groups = useMemo(() => {
+    const map = new Map<string, Group>();
+    for (const m of items ?? []) {
+      const g = map.get(m.conversationId);
+      if (g) g.items.push(m);
+      else map.set(m.conversationId, { conversationId: m.conversationId, contactName: m.contactName, items: [m] });
+    }
+    return [...map.values()];
+  }, [items]);
+
   async function unstar(id: string) {
     setItems((p) => p?.filter((x) => x.id !== id) ?? null);
     await api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: false } }).catch(() => undefined);
+  }
+
+  function toggle(id: string) {
+    setClosed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   return (
@@ -40,30 +73,48 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
           No starred messages yet. Open a message’s menu and choose Star.
         </div>
       )}
-      <ul>
-        {items?.map((m) => (
-          <li key={m.id} className="group border-b border-black/[0.05] hover:bg-[#f5f6f6]">
-            <button type="button" className="block w-full px-4 pt-3 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
-              <div className="flex items-center justify-between text-xs text-ink-muted">
-                <span className="truncate font-medium text-brand-primary">
-                  {m.direction === 'outbound' ? `You → ${m.contactName}` : m.contactName}
-                </span>
-                <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
-              </div>
-              <div dir="auto" className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
-                {m.body || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
-              </div>
-            </button>
+      {groups.map((g) => {
+        const open = !closed.has(g.conversationId);
+        return (
+          <section key={g.conversationId} className="border-b border-black/[0.06]">
             <button
               type="button"
-              onClick={() => void unstar(m.id)}
-              className="mb-2 ml-4 mt-1 flex items-center gap-1 text-[11px] text-ink-muted hover:text-red-600"
+              onClick={() => toggle(g.conversationId)}
+              aria-expanded={open}
+              className="sticky top-0 z-[1] flex w-full items-center gap-3 bg-[#f7f8f8] px-4 py-2 text-left hover:bg-[#f0f2f5]"
             >
-              <Star size={11} /> Unstar
+              <Avatar size={32} />
+              <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{g.contactName}</span>
+              <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] tabular-nums text-ink-muted">{g.items.length}</span>
+              <ChevronDown size={18} className={'shrink-0 text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
             </button>
-          </li>
-        ))}
-      </ul>
+            {open && (
+              <ul>
+                {g.items.map((m) => (
+                  <li key={m.id} className="group border-t border-black/[0.04] hover:bg-[#f5f6f6]">
+                    <button type="button" className="block w-full pl-[60px] pr-4 pt-2.5 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
+                      <div className="flex items-center justify-between text-xs text-ink-muted">
+                        <span>{m.direction === 'outbound' ? 'You' : g.contactName}</span>
+                        <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
+                      </div>
+                      <div dir="auto" className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
+                        {m.body || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void unstar(m.id)}
+                      className="mb-2 ml-[60px] mt-1 flex items-center gap-1 text-[11px] text-ink-muted opacity-0 transition hover:text-red-600 group-hover:opacity-100"
+                    >
+                      <Star size={11} /> Unstar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

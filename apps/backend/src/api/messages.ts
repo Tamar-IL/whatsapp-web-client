@@ -286,6 +286,62 @@ messagesRouter.get(
   }),
 );
 
+/**
+ * GET /api/messages/labeled?labelId= — every message carrying that label,
+ * across all chats, newest first (clicking one jumps to it in its chat).
+ */
+messagesRouter.get(
+  '/labeled',
+  asyncHandler(async (req, res) => {
+    const labelId = typeof req.query.labelId === 'string' ? req.query.labelId : '';
+    if (!labelId) throw new ApiError(400, 'BAD_INPUT', 'labelId is required.');
+    const rows = await prisma.messageLabel.findMany({
+      where: { labelId },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      include: { message: { include: { conversation: { include: { contact: true } } } } },
+    });
+    res.json({
+      messages: rows.map(({ message: m }) => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        contactName:
+          m.conversation.contact.displayName ?? m.conversation.contact.profileName ?? m.conversation.contact.phoneNumber,
+        body: m.body,
+        type: m.type,
+        direction: m.direction,
+        mediaName: m.mediaName,
+        sentAt: m.sentAt,
+      })),
+    });
+  }),
+);
+
+/** PUT /api/messages/:id/labels — replace the labels on one message. */
+messagesRouter.put(
+  '/:id/labels',
+  asyncHandler(async (req, res) => {
+    const id = req.params.id!;
+    const parsed = z.object({ labelIds: z.array(z.string()).max(50) }).safeParse(req.body);
+    if (!parsed.success) throw new ApiError(400, 'BAD_INPUT', 'Invalid labels.');
+    const msg = await prisma.message.findUnique({ where: { id }, select: { id: true, conversationId: true } });
+    if (!msg) throw new ApiError(404, 'NOT_FOUND', 'Message not found.');
+    // Only labels meant for messages ('message' or 'both') can go on a message.
+    const valid = await prisma.label.findMany({
+      where: { id: { in: parsed.data.labelIds }, scope: { in: ['message', 'both'] } },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true, color: true },
+    });
+    await withOutbox(async (tx, emit) => {
+      await tx.messageLabel.deleteMany({ where: { messageId: id } });
+      if (valid.length) await tx.messageLabel.createMany({ data: valid.map((l) => ({ messageId: id, labelId: l.id })) });
+      await emit({ kind: 'message.updated', conversationId: msg.conversationId, payload: { messageId: id, labels: valid } });
+    });
+    emitEphemeral('library.changed', null, { kind: 'labels' });
+    res.json({ labels: valid });
+  }),
+);
+
 const flagSchema = z.object({
   isPinned: z.boolean().optional(),
   isStarred: z.boolean().optional(),

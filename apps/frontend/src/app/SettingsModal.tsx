@@ -8,7 +8,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Bell,
-  Bot,
+  Headset,
   Building2,
   ChevronRight,
   Clock3,
@@ -22,9 +22,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import { api, apiUpload } from '../api/client';
-import { useAppData, type Features, type Settings, type DayHours } from './AppData';
-import { ColorRow, LABEL_COLORS } from './LabelPicker';
-import { Collapsible, ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Segmented, Toggle, inputCls } from './ui';
+import { useAppData, type Features, type Settings, type DayHours, type LabelScope } from './AppData';
+import { ColorRow, LABEL_COLORS, SCOPE_NAMES, ScopeRow } from './LabelPicker';
+import { Collapsible, ErrorNote, Field, GhostButton, InfoNote, PrimaryButton, Segmented, Toggle, inputCls, Select } from './ui';
 import { ActionsTab } from './AiActions';
 import { RINGTONES, playRingtone } from '../lib/sound';
 
@@ -60,7 +60,7 @@ const NAV: Array<{ group: string; items: Array<{ key: SettingsSection; label: st
   {
     group: 'AI',
     items: [
-      { key: 'ai', label: 'AI agent', hint: 'Key, model, business info, rules', icon: <Bot {...ICON} /> },
+      { key: 'ai', label: 'AI agent', hint: 'Key, model, business info, rules', icon: <Headset {...ICON} /> },
       { key: 'actions', label: 'AI actions', hint: 'MailerLite, webhooks, look-ups', icon: <Wrench {...ICON} /> },
     ],
   },
@@ -373,10 +373,14 @@ function AwayTab() {
         <textarea value={a.text} onChange={(e) => setA({ ...a, text: e.target.value })} rows={4} className={inputCls + ' resize-y'} />
       </Field>
       <Field label="When">
-        <select value={a.when} onChange={(e) => setA({ ...a, when: e.target.value as Settings['away']['when'] })} className={inputCls}>
-          <option value="outsideHours">Only outside business hours</option>
-          <option value="always">Always (every chat, once per cooldown)</option>
-        </select>
+        <Select
+          value={a.when}
+          onChange={(v) => setA({ ...a, when: v })}
+          options={[
+            { value: 'outsideHours' as Settings['away']['when'], label: 'Only outside business hours' },
+            { value: 'always' as Settings['away']['when'], label: 'Always (every chat, once per cooldown)' },
+          ]}
+        />
       </Field>
       <Field label="Don’t repeat in the same chat for (hours)" hint="So a customer who writes several messages gets it only once.">
         <input type="number" min={0} value={a.cooldownHours} onChange={(e) => setA({ ...a, cooldownHours: Number(e.target.value) })} className={inputCls + ' w-32'} />
@@ -524,18 +528,27 @@ function AiTab() {
           </div>
         </Field>
         <Field label="Thinking effort" hint={isReasoningModel(model) ? 'Higher = more careful, slower and costlier.' : 'Not used by this model.'}>
-          <select value={ai.effort} disabled={!isReasoningModel(model)} onChange={(e) => void save({ ai: { effort: e.target.value } })} className={inputCls}>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
+          <Select
+            value={ai.effort}
+            disabled={!isReasoningModel(model)}
+            onChange={(v) => void save({ ai: { effort: v } })}
+            options={[
+              { value: 'low', label: 'Low' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'high', label: 'High' },
+            ]}
+          />
         </Field>
       </div>
       <Field label="Default for newly enabled chats">
-        <select value={ai.defaultMode} onChange={(e) => void save({ ai: { defaultMode: e.target.value } })} className={inputCls}>
-          <option value="auto">Reply by itself</option>
-          <option value="suggest">Draft — I review and send</option>
-        </select>
+        <Select
+          value={ai.defaultMode}
+          onChange={(v) => void save({ ai: { defaultMode: v } })}
+          options={[
+            { value: 'auto', label: 'Reply by itself' },
+            { value: 'suggest', label: 'Draft — I review and send' },
+          ]}
+        />
       </Field>
 
       <SectionTitle>What every agent knows</SectionTitle>
@@ -592,6 +605,7 @@ function LabelsTab() {
   const { labels, reloadLabels } = useAppData();
   const [name, setName] = useState('');
   const [color, setColor] = useState(LABEL_COLORS[0]!);
+  const [scope, setScope] = useState<LabelScope>('chat');
   const [error, setError] = useState<string | null>(null);
 
   async function run(fn: () => Promise<unknown>) {
@@ -613,19 +627,29 @@ function LabelsTab() {
             small
             disabled={!name.trim()}
             onClick={() => void run(async () => {
-              await api('/api/labels', { method: 'POST', body: { name: name.trim(), color } });
+              await api('/api/labels', { method: 'POST', body: { name: name.trim(), color, scope } });
               setName('');
             })}
           >
             Add
           </PrimaryButton>
         </div>
+        <ScopeRow value={scope} onChange={setScope} />
         <ColorRow value={color} onChange={setColor} />
       </div>
       <ErrorNote>{error}</ErrorNote>
       <ul className="flex flex-col gap-1.5">
         {labels.map((l) => (
-          <LabelRow key={l.id} id={l.id} name={l.name} color={l.color} count={l.count ?? 0} run={run} />
+          <LabelRow
+            key={l.id}
+            id={l.id}
+            name={l.name}
+            color={l.color}
+            scope={l.scope ?? 'chat'}
+            count={l.count ?? 0}
+            messageCount={l.messageCount ?? 0}
+            run={run}
+          />
         ))}
       </ul>
       {!labels.length && <div className="text-sm text-ink-muted">No labels yet.</div>}
@@ -633,22 +657,40 @@ function LabelsTab() {
   );
 }
 
-function LabelRow({ id, name, color, count, run }: { id: string; name: string; color: string; count: number; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+function LabelRow({
+  id,
+  name,
+  color,
+  scope,
+  count,
+  messageCount,
+  run,
+}: {
+  id: string;
+  name: string;
+  color: string;
+  scope: LabelScope;
+  count: number;
+  messageCount: number;
+  run: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
   const [editing, setEditing] = useState(false);
   const [n, setN] = useState(name);
   const [c, setC] = useState(color);
+  const [sc, setSc] = useState<LabelScope>(scope);
   if (editing) {
     return (
       <li className="rounded-lg border border-brand-primary p-2.5">
         <div className="flex gap-2">
           <input value={n} onChange={(e) => setN(e.target.value)} className={inputCls} maxLength={40} />
-          <PrimaryButton small onClick={() => void run(() => api(`/api/labels/${id}`, { method: 'PATCH', body: { name: n.trim(), color: c } })).then(() => setEditing(false))}>
+          <PrimaryButton small onClick={() => void run(() => api(`/api/labels/${id}`, { method: 'PATCH', body: { name: n.trim(), color: c, scope: sc } })).then(() => setEditing(false))}>
             Save
           </PrimaryButton>
           <GhostButton small onClick={() => setEditing(false)}>
             Cancel
           </GhostButton>
         </div>
+        <ScopeRow value={sc} onChange={setSc} />
         <ColorRow value={c} onChange={setC} />
       </li>
     );
@@ -657,7 +699,15 @@ function LabelRow({ id, name, color, count, run }: { id: string; name: string; c
     <li className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2">
       <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
       <span className="flex-1 text-sm text-ink">{name}</span>
-      <span className="text-xs text-ink-muted">{count} chat{count === 1 ? '' : 's'}</span>
+      <span className="rounded-full bg-black/5 px-2 py-0.5 text-[10px] text-ink-muted">{SCOPE_NAMES[scope]}</span>
+      <span className="text-xs text-ink-muted">
+        {[
+          scope !== 'message' && `${count} chat${count === 1 ? '' : 's'}`,
+          scope !== 'chat' && `${messageCount} message${messageCount === 1 ? '' : 's'}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
       <GhostButton small onClick={() => setEditing(true)}>
         Edit
       </GhostButton>
@@ -813,6 +863,24 @@ interface Profile {
   websites: string[];
 }
 
+/** Fill every field, whatever shape the answer has — a missing one used to crash the page blank. */
+function normProfile(x: Partial<Profile> | null | undefined, prev?: Profile | null): Profile {
+  const str = (v: unknown, fb = '') => (typeof v === 'string' ? v : fb);
+  const arr = (v: unknown, fb: string[] = []) => (Array.isArray(v) ? v.filter((e): e is string => typeof e === 'string') : fb);
+  return {
+    senderId: str(x?.senderId, prev?.senderId ?? ''),
+    status: typeof x?.status === 'string' ? x.status : prev?.status ?? null,
+    name: str(x?.name, prev?.name ?? ''),
+    about: str(x?.about, prev?.about ?? ''),
+    description: str(x?.description, prev?.description ?? ''),
+    address: str(x?.address, prev?.address ?? ''),
+    vertical: str(x?.vertical, prev?.vertical ?? ''),
+    logoUrl: str(x?.logoUrl, prev?.logoUrl ?? ''),
+    emails: arr(x?.emails, prev?.emails),
+    websites: arr(x?.websites, prev?.websites),
+  };
+}
+
 const VERTICALS = ['', 'Automotive', 'Beauty, Spa and Salon', 'Clothing and Apparel', 'Education', 'Entertainment', 'Event Planning and Service', 'Finance and Banking', 'Food and Grocery', 'Public Service', 'Hotel and Lodging', 'Medical and Health', 'Non-profit', 'Professional Services', 'Shopping and Retail', 'Travel and Transportation', 'Restaurant', 'Other'];
 
 function ProfileTab() {
@@ -826,8 +894,9 @@ function ProfileTab() {
   useEffect(() => {
     api<{ profile: Profile }>('/api/profile')
       .then((r) => {
-        setP(r.profile);
-        setOrig(r.profile);
+        const n = normProfile(r?.profile);
+        setP(n);
+        setOrig(n);
       })
       .catch((e: Error) => setError(e.message));
   }, []);
@@ -844,8 +913,9 @@ function ProfileTab() {
     if (JSON.stringify(p.websites) !== JSON.stringify(orig.websites)) body.websites = p.websites.filter(Boolean);
     try {
       const r = await api<{ profile: Profile }>('/api/profile', { method: 'PATCH', body });
-      setP(r.profile);
-      setOrig(r.profile);
+      const n = normProfile(r?.profile, p);
+      setP(n);
+      setOrig(n);
       toast('Profile sent to WhatsApp. Changes can take a few minutes to show.', 'ok');
     } catch (e) {
       setError((e as Error).message);
@@ -860,8 +930,10 @@ function ProfileTab() {
     setError(null);
     try {
       const r = await apiUpload<{ profile: Profile }>('/api/profile/logo', form);
-      setP(r.profile);
-      setOrig(r.profile);
+      // Keep any unsaved edits in the form; only the photo changes.
+      const n = normProfile(r?.profile, orig);
+      setP((cur) => (cur ? { ...cur, logoUrl: n.logoUrl } : n));
+      setOrig(n);
       toast('Profile photo sent to WhatsApp.', 'ok');
     } catch (e) {
       setError((e as Error).message);
@@ -882,7 +954,7 @@ function ProfileTab() {
   return (
     <div>
       <p className="mb-3 text-xs text-ink-muted">
-        What customers see on your WhatsApp profile ({p.senderId.replace('whatsapp:', '')}
+        What customers see on your WhatsApp profile ({(p.senderId || '').replace('whatsapp:', '')}
         {p.status ? ` · ${p.status.toLowerCase()}` : ''}).
       </p>
       <div className="mb-4 flex items-center gap-4">
@@ -905,13 +977,11 @@ function ProfileTab() {
         <input value={p.address} onChange={(e) => setP({ ...p, address: e.target.value })} className={inputCls} />
       </Field>
       <Field label="Category">
-        <select value={p.vertical} onChange={(e) => setP({ ...p, vertical: e.target.value })} className={inputCls}>
-          {VERTICALS.map((v) => (
-            <option key={v} value={v}>
-              {v || '—'}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={p.vertical}
+          onChange={(v) => setP({ ...p, vertical: v })}
+          options={(VERTICALS.includes(p.vertical) ? VERTICALS : [...VERTICALS, p.vertical]).map((v) => ({ value: v, label: v || '—' }))}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Email">

@@ -8,7 +8,7 @@ import { api } from '../api/client';
 import { useAppData } from './AppData';
 import { Avatar } from './Avatar';
 import { LabelPicker } from './LabelPicker';
-import { BellRing, Bot, ChevronRight } from 'lucide-react';
+import { BellRing, Headset, ChevronRight } from 'lucide-react';
 import { CloseButton, ErrorNote, Field, PrimaryButton, Toggle, inputCls } from './ui';
 import { RingtonePicker } from './SettingsModal';
 import type { ConversationListItem } from './ChatList';
@@ -145,7 +145,7 @@ export function ContactPanel({
         {features.aiAgent && onOpenAi && (
           <section className="mt-2 bg-white px-5 py-3">
             <button type="button" onClick={onOpenAi} className="flex w-full items-center gap-3 text-left">
-              <Bot size={20} strokeWidth={1.8} className="text-ink-muted" />
+              <Headset size={20} strokeWidth={1.8} className="text-ink-muted" />
               <span className="flex-1">
                 <span className="block text-[15px] text-ink">AI agent</span>
                 <span className="block text-xs text-ink-muted">{detail.ai?.enabled ? (detail.ai.activeNow ? 'On' : 'On, outside its dates') : 'Off'}</span>

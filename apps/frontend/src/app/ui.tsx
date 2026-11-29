@@ -2,8 +2,9 @@
  * Small shared UI pieces, styled exactly like the existing modals and
  * popovers (white rounded-2xl panels, brand-primary buttons, gray borders).
  */
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { Component, createContext, type ErrorInfo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Check, ChevronDown, X } from 'lucide-react';
 
 /**
  * Inside a <PageHost>, a top-level <Modal> renders as a full page in the main
@@ -22,6 +23,8 @@ export function Modal({
   children,
   footer,
   wide,
+  onBack,
+  backLabel = 'Back',
 }: {
   title: string;
   subtitle?: string;
@@ -29,6 +32,9 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Shows a back arrow before the title (a sub-page, e.g. New template → the list). */
+  onBack?: () => void;
+  backLabel?: string;
 }) {
   const asPage = useContext(PageModeCtx);
   useEffect(() => {
@@ -43,7 +49,8 @@ export function Modal({
   if (asPage) {
     return (
       <div className="flex h-full flex-col bg-white">
-        <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-black/[0.06] bg-[#f0f2f5] px-6">
+        <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
+          {onBack && <BackButton onClick={onBack} title={backLabel} />}
           <div className="min-w-0">
             <h2 className="truncate text-[17px] font-medium text-ink">{title}</h2>
             {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
@@ -71,8 +78,9 @@ export function Modal({
         }
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-black/10 px-5 py-3">
-          <div className="min-w-0">
+        <div className="flex items-center justify-between gap-2 border-b border-black/10 px-5 py-3">
+          {onBack && <BackButton onClick={onBack} title={backLabel} />}
+          <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold text-ink">{title}</h2>
             {subtitle && <p className="text-xs text-ink-muted">{subtitle}</p>}
           </div>
@@ -95,6 +103,20 @@ export function CloseButton({ onClick, title = 'Close' }: { onClick: () => void;
       className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-black/5 hover:text-ink"
     >
       <X size={20} strokeWidth={1.8} />
+    </button>
+  );
+}
+
+export function BackButton({ onClick, title = 'Back' }: { onClick: () => void; title?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      className="-ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-black/5 hover:text-ink"
+    >
+      <ArrowLeft size={20} strokeWidth={1.8} />
     </button>
   );
 }
@@ -484,4 +506,225 @@ export function Segmented<T extends string>({
       ))}
     </div>
   );
+}
+
+export interface SelectOption<T extends string = string> {
+  value: T;
+  label: ReactNode;
+  /** Small grey text under the label in the open list. */
+  hint?: ReactNode;
+}
+
+/**
+ * Drop-down list in the app's own style, used instead of the browser's
+ * <select>: the browser's open list cannot be styled and its arrow sits
+ * wherever the browser puts it. The list opens in a portal (fixed position),
+ * so a scrolling panel never clips it, and flips upward near the bottom.
+ */
+export function Select<T extends string>({
+  value,
+  onChange,
+  options,
+  disabled,
+  className = '',
+  placeholder,
+  ariaLabel,
+  compact,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: Array<SelectOption<T>>;
+  disabled?: boolean;
+  className?: string;
+  placeholder?: ReactNode;
+  ariaLabel?: string;
+  /** Smaller, for tight toolbars. */
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxH: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const current = options.find((o) => o.value === value);
+
+  const place = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const below = window.innerHeight - r.bottom - 8;
+    const above = r.top - 8;
+    const up = below < 220 && above > below;
+    setPos({
+      left: r.left,
+      width: r.width,
+      ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+      maxH: Math.max(120, Math.min(300, up ? above : below)),
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!btnRef.current?.contains(t) && !listRef.current?.contains(t)) setOpen(false);
+    };
+    const onMove = (e: Event) => {
+      if (listRef.current?.contains(e.target as Node)) return; // scrolling the list itself
+      place();
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
+  }, [open]);
+
+  // Keep the highlighted option in view while moving with the arrow keys.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-idx="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
+  function pick(v: T) {
+    onChange(v);
+    setOpen(false);
+    btnRef.current?.focus();
+  }
+
+  function onKeyDown(e: ReactKeyboardEvent) {
+    if (disabled) return;
+    if (!open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => Math.min(options.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const o = options[active];
+      if (o) pick(o.value);
+    } else if (e.key === 'Tab') {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={onKeyDown}
+        className={
+          'flex w-full items-center gap-2 border bg-white text-left text-ink transition ' +
+          (compact ? 'rounded-md py-1 pl-2 pr-1.5 text-xs ' : 'rounded-lg py-2 pl-3 pr-2.5 text-sm ') +
+          'focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ' +
+          (open ? 'border-brand-primary ring-2 ring-brand-primary/15 ' : 'border-gray-300 hover:border-gray-400 focus:border-brand-primary ') +
+          className
+        }
+      >
+        <span className={'min-w-0 flex-1 truncate ' + (current ? '' : 'text-ink-muted')}>{current?.label ?? placeholder ?? '—'}</span>
+        <ChevronDown size={16} strokeWidth={2} className={'shrink-0 text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
+      </button>
+      {open &&
+        pos &&
+        createPortal(
+          <ul
+            ref={listRef}
+            role="listbox"
+            className="scroll-thin fixed z-[70] overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-xl"
+            style={{ left: pos.left, width: Math.max(pos.width, 160), top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}
+          >
+            {options.map((o, i) => {
+              const selected = o.value === value;
+              return (
+                <li
+                  key={o.value}
+                  data-idx={i}
+                  role="option"
+                  aria-selected={selected}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(o.value)}
+                  className={
+                    'mx-1 flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm ' +
+                    (i === active ? 'bg-black/[0.05] ' : '') +
+                    (selected ? 'font-medium text-brand-primary' : 'text-ink')
+                  }
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{o.label}</span>
+                    {o.hint && <span className="block truncate text-[11px] font-normal text-ink-muted">{o.hint}</span>}
+                  </span>
+                  {selected && <Check size={15} strokeWidth={2.2} className="shrink-0" />}
+                </li>
+              );
+            })}
+          </ul>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/**
+ * Catches a crash in one part of the screen and shows a short message with a
+ * retry, instead of React unmounting everything and leaving a blank page.
+ */
+export class ErrorBoundary extends Component<
+  { children: ReactNode; resetKey?: unknown; label?: string },
+  { error: Error | null }
+> {
+  override state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('UI error', error, info.componentStack);
+  }
+
+  override componentDidUpdate(prev: { resetKey?: unknown }) {
+    // Moving to another screen clears the error.
+    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="flex h-full items-center justify-center bg-[#f0f2f5] p-6">
+        <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm">
+          <div className="mb-1 text-[15px] font-medium text-ink">{this.props.label ?? 'This part of the page hit a problem.'}</div>
+          <div className="mb-4 break-words text-xs text-ink-muted">{this.state.error.message}</div>
+          <PrimaryButton onClick={() => this.setState({ error: null })}>Try again</PrimaryButton>
+        </div>
+      </div>
+    );
+  }
 }

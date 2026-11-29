@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import { useAppData } from './AppData';
-import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, copyText, formatWhen, inputCls } from './ui';
+import { ErrorNote, Field, GhostButton, InfoNote, Modal, PrimaryButton, Select, copyText, formatWhen, inputCls } from './ui';
 import { useRealtime } from './RealtimeProvider';
 import { Copy, CopyPlus, RefreshCw, Send, Trash2 } from 'lucide-react';
 
@@ -167,22 +167,18 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
     >
       <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or text" className={inputCls} />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
-          <option value="all">All categories</option>
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputCls}>
-          <option value="all">All languages</option>
-          {languages.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+        <Select
+          ariaLabel="Category"
+          value={category}
+          onChange={setCategory}
+          options={[{ value: 'all', label: 'All categories' }, ...categories.map((c) => ({ value: c, label: titleCase(c) }))]}
+        />
+        <Select
+          ariaLabel="Language"
+          value={language}
+          onChange={setLanguage}
+          options={[{ value: 'all', label: 'All languages' }, ...languages.map((l) => ({ value: l, label: LANGUAGE_NAMES[l] ? `${LANGUAGE_NAMES[l]} (${l})` : l }))]}
+        />
       </div>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {(['all', 'approved', 'pending', 'rejected', 'unsubmitted'] as StatusFilter[]).map((st) => (
@@ -226,7 +222,7 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
             )}
-            {t.status === 'rejected' && t.rejectionReason && <InfoNote tone="warn">Rejected: {t.rejectionReason}</InfoNote>}
+            {t.status === 'rejected' && <RejectionNote reason={t.rejectionReason} />}
             <div className="mt-2 flex flex-wrap gap-1">
               <GhostButton small onClick={() => void copyText(t.body).then((ok) => toast(ok ? 'Text copied' : 'Could not copy', ok ? 'ok' : 'error'))}>
                 <span className="inline-flex items-center gap-1"><Copy size={13} /> Copy text</span>
@@ -296,11 +292,15 @@ function SubmitDialog({ t, onClose, onDone }: { t: Template; onClose: () => void
 function CategoryField({ value, onChange }: { value: Draft['category']; onChange: (v: Draft['category']) => void }) {
   return (
     <Field label="Category" hint="Utility = updates about an existing order/appointment. Marketing = offers and promotions. Authentication = one-time codes.">
-      <select value={value} onChange={(e) => onChange(e.target.value as Draft['category'])} className={inputCls}>
-        <option value="UTILITY">Utility</option>
-        <option value="MARKETING">Marketing</option>
-        <option value="AUTHENTICATION">Authentication</option>
-      </select>
+      <Select
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: 'UTILITY', label: 'Utility', hint: 'Updates about an existing order or appointment' },
+          { value: 'MARKETING', label: 'Marketing', hint: 'Offers and promotions' },
+          { value: 'AUTHENTICATION', label: 'Authentication', hint: 'One-time codes' },
+        ]}
+      />
     </Field>
   );
 }
@@ -352,10 +352,12 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Draft; on
       title="New template"
       subtitle="Write it, give an example for each {{variable}}, and submit to WhatsApp."
       onClose={onClose}
+      onBack={onClose}
+      backLabel="Back to templates"
       wide
       footer={
         <>
-          <GhostButton onClick={onClose}>Cancel</GhostButton>
+          <GhostButton onClick={onClose}>Back to templates</GhostButton>
           <PrimaryButton onClick={() => void save()} disabled={busy || !d.friendlyName.trim() || !d.body.trim()}>
             {busy ? 'Saving…' : d.submit ? 'Create & submit' : 'Create'}
           </PrimaryButton>
@@ -369,15 +371,11 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Draft; on
               <input value={d.friendlyName} onChange={(e) => setD({ ...d, friendlyName: e.target.value })} className={inputCls} placeholder="order_ready" />
             </Field>
             <Field label="Language">
-              <select value={d.language} onChange={(e) => setD({ ...d, language: e.target.value })} className={inputCls}>
-                <option value="he">Hebrew (he)</option>
-                <option value="en">English (en)</option>
-                <option value="en_US">English US (en_US)</option>
-                <option value="ar">Arabic (ar)</option>
-                <option value="ru">Russian (ru)</option>
-                <option value="yi">Yiddish (yi)</option>
-                <option value="fr">French (fr)</option>
-              </select>
+              <Select
+                value={d.language}
+                onChange={(v) => setD({ ...d, language: v })}
+                options={EDITOR_LANGUAGES.map((l) => ({ value: l, label: `${LANGUAGE_NAMES[l]} (${l})` }))}
+              />
             </Field>
           </div>
           <CategoryField value={d.category} onChange={(v) => setD({ ...d, category: v })} />
@@ -400,27 +398,32 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Draft; on
           )}
           <div className="mt-3">
             <Field label="Buttons">
-              <select
+              <Select
                 value={d.buttonKind}
-                onChange={(e) => {
-                  const k = e.target.value as Draft['buttonKind'];
-                  setD({ ...d, buttonKind: k, actions: k === 'none' ? [] : k === 'quick' ? [{ type: 'QUICK_REPLY', title: '' }] : [{ type: 'URL', title: '', value: '' }] });
-                }}
-                className={inputCls}
-              >
-                <option value="none">No buttons</option>
-                <option value="quick">Quick replies (customer taps an answer)</option>
-                <option value="cta">Link / phone call buttons</option>
-              </select>
+                onChange={(k) =>
+                  setD({ ...d, buttonKind: k, actions: k === 'none' ? [] : k === 'quick' ? [{ type: 'QUICK_REPLY', title: '' }] : [{ type: 'URL', title: '', value: '' }] })
+                }
+                options={[
+                  { value: 'none', label: 'No buttons' },
+                  { value: 'quick', label: 'Quick replies', hint: 'The customer taps an answer' },
+                  { value: 'cta', label: 'Link / phone call buttons' },
+                ]}
+              />
             </Field>
             {d.buttonKind !== 'none' &&
               d.actions.map((a, i) => (
                 <div key={i} className="mb-1.5 flex items-center gap-1.5">
                   {d.buttonKind === 'cta' && (
-                    <select value={a.type} onChange={(e) => setAction(i, { type: e.target.value as 'URL' | 'PHONE_NUMBER' })} className={inputCls + ' w-28'}>
-                      <option value="URL">Link</option>
-                      <option value="PHONE_NUMBER">Call</option>
-                    </select>
+                    <div className="w-28 shrink-0">
+                      <Select
+                        value={a.type as 'URL' | 'PHONE_NUMBER'}
+                        onChange={(v) => setAction(i, { type: v })}
+                        options={[
+                          { value: 'URL', label: 'Link' },
+                          { value: 'PHONE_NUMBER', label: 'Call' },
+                        ]}
+                      />
+                    </div>
                   )}
                   <input value={a.title} maxLength={25} placeholder="Button text" onChange={(e) => setAction(i, { title: e.target.value })} className={inputCls} />
                   {d.buttonKind === 'cta' && (
@@ -461,10 +464,104 @@ function TemplateEditor({ draft: initial, onClose, onSaved }: { draft: Draft; on
               )}
             </div>
           </div>
+          {bodyProblems(d.body).map((p) => (
+            <InfoNote key={p} tone="warn">{p}</InfoNote>
+          ))}
           <InfoNote>Approval usually takes minutes to a few hours. You’ll get a notice here when WhatsApp decides.</InfoNote>
         </div>
       </div>
       <ErrorNote>{error}</ErrorNote>
     </Modal>
+  );
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  he: 'Hebrew',
+  en: 'English',
+  en_US: 'English US',
+  en_GB: 'English UK',
+  ar: 'Arabic',
+  ru: 'Russian',
+  yi: 'Yiddish',
+  fr: 'French',
+};
+const EDITOR_LANGUAGES = ['he', 'en', 'en_US', 'ar', 'ru', 'yi', 'fr'];
+
+function titleCase(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+/**
+ * Things in the text that WhatsApp (Meta) is known to refuse. Checked while
+ * writing, so a template is not sent off only to come back rejected.
+ */
+function bodyProblems(body: string): string[] {
+  const t = body.trim();
+  if (!t) return [];
+  const out: string[] = [];
+  const vars = [...t.matchAll(/\{\{\s*(\d+)\s*\}\}/g)];
+  if (/^\{\{\s*\d+\s*\}\}/.test(t) || /\{\{\s*\d+\s*\}\}[.!?\s]*$/.test(t)) {
+    out.push('WhatsApp rejects a template that starts or ends with a {{variable}}. Add a few words before / after it.');
+  }
+  if (/\}\}\s*\{\{/.test(t)) out.push('Two {{variables}} side by side are rejected. Put some text between them.');
+  const nums = vars.map((m) => Number(m[1]));
+  const max = nums.length ? Math.max(...nums) : 0;
+  if (max && [...Array(max).keys()].some((i) => !nums.includes(i + 1))) {
+    out.push('Variables must be numbered in order with no gaps: {{1}}, {{2}}, {{3}}…');
+  }
+  const words = t.replace(/\{\{\s*\d+\s*\}\}/g, ' ').split(/\s+/).filter(Boolean).length;
+  if (vars.length && words < vars.length * 3) {
+    out.push('Too many variables for this much text — WhatsApp wants more fixed words around them.');
+  }
+  return out;
+}
+
+/**
+ * Plain-language explanation of Meta's rejection text. Meta's wording is
+ * short and technical ("Problem: Failed to create template…"), so the most
+ * common causes are spelled out with what to change.
+ */
+function explainRejection(reason: string | null): string[] {
+  const r = (reason ?? '').toLowerCase();
+  const out: string[] = [];
+  if (/already exists|duplicate|same name|name.*(used|taken)|deleted/.test(r)) {
+    out.push(
+      'A template with this name already exists in this language — or one was deleted recently (WhatsApp blocks a deleted name for about 30 days). Duplicate it and give it a new name.',
+    );
+  }
+  if (/variable|parameter|placeholder|\{\{/.test(r)) {
+    out.push(
+      'A problem with the {{variables}}: they cannot start or end the text, cannot sit side by side, must be numbered 1, 2, 3 in order, and each needs a realistic example value.',
+    );
+  }
+  if (/language|locale/.test(r)) out.push('The language does not match the text, or this name already has text in that language.');
+  if (/category|marketing|utility/.test(r)) out.push('WhatsApp thinks the category does not fit the text (e.g. an offer sent as Utility). Choose Marketing for promotions.');
+  if (/button|url|phone/.test(r)) out.push('A button is not accepted — check the link starts with https:// and the phone number has a country code (+972…).');
+  if (/policy|abusive|violat|commerce/.test(r)) out.push('The text was judged against WhatsApp’s business policy. Rephrase it as a clear, factual business message.');
+  if (!out.length && /failed to create/.test(r)) {
+    out.push(
+      'WhatsApp could not create the template from what was sent. The usual causes: the name was already used (or deleted in the last 30 days), a {{variable}} at the very start or end of the text, two variables side by side, or missing example values. Duplicate it, fix the text and use a new name.',
+    );
+  }
+  return out;
+}
+
+function RejectionNote({ reason }: { reason: string | null }) {
+  const tips = explainRejection(reason);
+  return (
+    <div className="my-2 rounded-lg bg-red-50 px-3 py-2 text-xs leading-snug text-red-900">
+      <div className="font-medium">Rejected by WhatsApp{reason ? ':' : ''}</div>
+      {reason && <div className="mt-0.5 whitespace-pre-wrap break-words text-red-800/90">{reason}</div>}
+      {tips.length > 0 && (
+        <div className="mt-1.5 border-t border-red-200 pt-1.5 text-red-900">
+          <div className="font-medium">What it usually means</div>
+          <ul className="mt-0.5 list-disc pl-4">
+            {tips.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
