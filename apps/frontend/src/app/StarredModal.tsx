@@ -75,36 +75,41 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
       {groups.map((g) => {
         const open = !closed.has(g.conversationId);
         return (
-          <section key={g.conversationId} className="border-b border-black/[0.06]">
+          <section key={g.conversationId} className="px-3 pt-3">
+            {/* Group header: arrow, name, count — on one line */}
             <button
               type="button"
               onClick={() => toggle(g.conversationId)}
               aria-expanded={open}
-              className="sticky top-0 z-[1] flex w-full items-center gap-3 bg-white px-4 py-2 text-left"
+              className="flex max-w-full items-center gap-1.5 py-1 text-left"
             >
-              <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{g.contactName}</span>
-              <span className="text-xs tabular-nums text-ink-muted">{g.items.length}</span>
-              <ChevronDown size={18} className={'shrink-0 text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
+              <ChevronDown size={15} className={'shrink-0 text-ink-muted transition-transform ' + (open ? '' : '-rotate-90')} />
+              <span className="truncate text-sm font-medium text-ink">{g.contactName}</span>
+              <span className="shrink-0 text-xs tabular-nums text-ink-muted">{g.items.length}</span>
             </button>
             {open && (
-              <ul>
+              <ul className="ml-[7px] border-l border-black/[0.08]">
                 {g.items.map((m) => (
-                  <li key={m.id} className="group relative border-t border-black/[0.04]">
-                    <button type="button" className="block w-full py-2.5 pl-6 pr-10 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
-                      <div className="flex items-center justify-between text-xs text-ink-muted">
-                        <span>{m.direction === 'outbound' ? 'You' : g.contactName}</span>
-                        <span className="shrink-0">{formatWhen(new Date(m.sentAt))}</span>
-                      </div>
-                      <div dir="auto" className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
-                        {m.body || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
-                      </div>
+                  <li key={m.id} className="group relative border-b border-black/[0.05] last:border-b-0">
+                    {/* One row per message: who · text · time */}
+                    <button
+                      type="button"
+                      onClick={() => onOpen(m.conversationId, m.id)}
+                      className="flex w-full items-center gap-2 py-2 pl-3 pr-1 text-left text-sm"
+                      title="Go to this message"
+                    >
+                      <span className="w-8 shrink-0 text-xs text-ink-muted">{m.direction === 'outbound' ? 'You' : 'Them'}</span>
+                      <span dir="auto" className="min-w-0 flex-1 truncate text-ink">
+                        {m.body?.replace(/\s+/g, ' ') || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
+                      </span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-ink-muted group-hover:invisible">{formatWhen(new Date(m.sentAt))}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => void unstar(m.id)}
                       title="Unstar"
                       aria-label="Unstar"
-                      className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-ink-muted opacity-0 transition hover:bg-black/5 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
+                      className="absolute right-0 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-ink-muted opacity-0 transition hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
                     >
                       <X size={13} strokeWidth={2.2} />
                     </button>
