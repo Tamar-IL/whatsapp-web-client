@@ -80,16 +80,16 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
               type="button"
               onClick={() => toggle(g.conversationId)}
               aria-expanded={open}
-              className="sticky top-0 z-[1] flex w-full items-center gap-3 bg-[#f7f8f8] px-4 py-2 text-left hover:bg-[#f0f2f5]"
+              className="sticky top-0 z-[1] flex w-full items-center gap-3 bg-white px-4 py-2 text-left"
             >
               <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{g.contactName}</span>
-              <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] tabular-nums text-ink-muted">{g.items.length}</span>
+              <span className="text-xs tabular-nums text-ink-muted">{g.items.length}</span>
               <ChevronDown size={18} className={'shrink-0 text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
             </button>
             {open && (
               <ul>
                 {g.items.map((m) => (
-                  <li key={m.id} className="group relative border-t border-black/[0.04] hover:bg-[#f5f6f6]">
+                  <li key={m.id} className="group relative border-t border-black/[0.04]">
                     <button type="button" className="block w-full py-2.5 pl-6 pr-10 text-left" onClick={() => onOpen(m.conversationId, m.id)}>
                       <div className="flex items-center justify-between text-xs text-ink-muted">
                         <span>{m.direction === 'outbound' ? 'You' : g.contactName}</span>

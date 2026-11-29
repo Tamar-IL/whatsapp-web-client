@@ -8,7 +8,11 @@ import { api } from '../api/client';
 import { labelFits, useAppData, type LabelScope } from './AppData';
 import { ErrorNote, GhostButton, Modal, PrimaryButton, Segmented, inputCls } from './ui';
 
-export const LABEL_COLORS = ['#128C7E', '#25D366', '#34B7F1', '#7E57C2', '#EF6C00', '#E53935', '#C2185B', '#FBC02D', '#5D4037', '#546E7A'];
+/** Strong colours (white text). */
+export const STRONG_COLORS = ['#128C7E', '#25D366', '#34B7F1', '#7E57C2', '#EF6C00', '#E53935', '#C2185B', '#FBC02D', '#5D4037', '#546E7A'];
+/** Soft pastel colours (dark text). */
+export const PASTEL_COLORS = ['#B9E4C9', '#C7EBD9', '#BFE3F5', '#C9D7F8', '#DCCCF5', '#F5CCE6', '#F8C8C8', '#FAD7B5', '#FBEAA8', '#E3E8EC'];
+export const LABEL_COLORS = [...STRONG_COLORS, ...PASTEL_COLORS];
 
 export const SCOPE_OPTIONS: Array<{ value: LabelScope; label: string }> = [
   { value: 'chat', label: 'Chats' },
@@ -159,16 +163,20 @@ export function ScopeRow({ value, onChange }: { value: LabelScope; onChange: (v:
 
 export function ColorRow({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      {LABEL_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onChange(c)}
-          className={'h-6 w-6 rounded-full ring-offset-2 ' + (value === c ? 'ring-2 ring-brand-primary' : '')}
-          style={{ backgroundColor: c }}
-          title={c}
-        />
+    <div className="mt-2 flex flex-col gap-1.5">
+      {[STRONG_COLORS, PASTEL_COLORS].map((row, i) => (
+        <div key={i} className="flex flex-wrap gap-1.5">
+          {row.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => onChange(c)}
+              className={'h-6 w-6 rounded-full ring-offset-2 ' + (value === c ? 'ring-2 ring-brand-primary' : '')}
+              style={{ backgroundColor: c }}
+              title={i ? 'Pastel' : c}
+            />
+          ))}
+        </div>
       ))}
     </div>
   );
