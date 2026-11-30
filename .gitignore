@@ -59,6 +59,10 @@ deploy/sites/*.routes
 !deploy/sites/00-placeholder.caddy
 !deploy/sites/00-placeholder.routes
 
+# Server-only compose overrides (e.g. disabling the Docker Caddy where a
+# system web server owns ports 80/443 — see docs/06-incident-two-web-servers.md)
+docker-compose.override.yml
+
 # Staging secrets
 .env.staging
 

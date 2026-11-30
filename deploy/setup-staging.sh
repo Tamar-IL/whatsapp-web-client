@@ -27,6 +27,22 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$PROD" != "$STG" ] || die "Run this from a SEPARATE staging folder, not from production."
 command -v docker >/dev/null || die "Docker is not installed."
 
+# Safety: this script runs `docker compose up -d` in production, which starts
+# the Docker Caddy. If another web server on this machine owns ports 80/443
+# (e.g. a system caddy.service serving other sites), that takes those sites
+# down. See docs/06-incident-two-web-servers.md.
+for svc in caddy nginx apache2 httpd; do
+  if systemctl is-enabled --quiet "$svc" 2>/dev/null || systemctl is-active --quiet "$svc" 2>/dev/null; then
+    die "A system web server ($svc.service) is installed on this server and may serve other sites on ports 80/443.
+       Running this script would start the Docker Caddy and take those sites down.
+       Nothing was changed. Read docs/06-incident-two-web-servers.md first."
+  fi
+done
+[ -n "$(cd "$PROD" && docker compose ps --status running -q caddy 2>/dev/null)" ] \
+  || die "The production Docker Caddy is not running, so something else serves ports 80/443.
+       Starting it would take those sites down. Nothing was changed.
+       Read docs/06-incident-two-web-servers.md first."
+
 getv() { grep -E "^$1=" "$2" 2>/dev/null | tail -n1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 PROD_URL="$(getv PUBLIC_BASE_URL "$PROD/.env")"; PROD_URL="${PROD_URL%/}"
 [ -n "$PROD_URL" ] || die "PUBLIC_BASE_URL is missing in $PROD/.env"

@@ -35,6 +35,16 @@ different login cookies, so switching never logs you out of the other one.
 4. Happy → merge the branch into `main`.
 5. Update production as usual: `git pull && docker compose up -d --build`.
 
+## Before anything: who owns ports 80/443?
+
+> ⚠️ **Read [06-incident-two-web-servers.md](06-incident-two-web-servers.md)
+> first.** On 2026-11-29 the setup took the main site `swenlly.com` down: it ran
+> `docker compose up -d` in production, which started the Docker Caddy and
+> pushed out the system Caddy (`caddy.service`) that served the other sites.
+> The setup script now refuses to run when a system web server is installed.
+> Do the manual steps below only if the Docker Caddy is the **only** web server
+> on the server.
+
 ## Quick setup (option A) — one script
 
 On the server, as root:
