@@ -124,7 +124,7 @@ export function ChatList({
   const [labelsFor, setLabelsFor] = useState<ConversationListItem | null>(null);
   const [countryCode, setCountryCode] = useState('972');
   const { socket } = useRealtime();
-  const { features, labels, toast, registerRingtones } = useAppData();
+  const { features, labels, toast, recordUndo, registerRingtones } = useAppData();
 
   useEffect(() => {
     api<{ config?: { defaultCountryCode?: string } }>('/api/auth/me')
@@ -220,22 +220,47 @@ export function ChatList({
     });
   }, [items, query, filter, labelFilter]);
 
+  async function putLabels(c: ConversationListItem, ids: string[]) {
+    const byId = new Map(labels.map((l) => [l.id, l]));
+    const next = ids.map((id) => byId.get(id)).filter((l): l is NonNullable<typeof l> => Boolean(l));
+    setItems((prev) => prev?.map((x) => (x.id === c.id ? { ...x, labels: next } : x)) ?? null);
+    await api(`/api/conversations/${c.id}/labels`, { method: 'PUT', body: { labelIds: ids } });
+  }
+
   async function removeLabel(c: ConversationListItem, labelId: string) {
-    const rest = c.labels.filter((l) => l.id !== labelId);
-    setItems((prev) => prev?.map((x) => (x.id === c.id ? { ...x, labels: rest } : x)) ?? null);
+    const before = c.labels.map((l) => l.id);
+    const after = before.filter((id) => id !== labelId);
     try {
-      await api(`/api/conversations/${c.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+      await putLabels(c, after);
+      const name = c.labels.find((l) => l.id === labelId)?.name;
+      recordUndo({
+        label: name ? `Label “${name}” removed` : 'Label removed',
+        undo: () => putLabels(c, before),
+        redo: () => putLabels(c, after),
+      });
     } catch (e) {
       toast((e as Error).message || 'Could not remove the label.', 'error');
       load();
     }
   }
 
+  async function sendPatch(c: ConversationListItem, body: Record<string, boolean>) {
+    await api(`/api/conversations/${c.id}`, { method: 'PATCH', body });
+    load();
+  }
+
   async function patch(c: ConversationListItem, body: Record<string, boolean>, msg?: string) {
+    // What it was before, so Ctrl+Z can put it back. Archiving also unpins.
+    const prev: Record<string, boolean> = {};
+    for (const k of Object.keys(body)) prev[k] = Boolean((c as unknown as Record<string, unknown>)[k]);
+    if (body.isArchived && c.isPinned) prev.isPinned = true;
     try {
-      await api(`/api/conversations/${c.id}`, { method: 'PATCH', body });
-      load();
-      if (msg) toast(msg, 'ok', body.isArchived ? { label: 'Undo', onClick: () => void patch(c, { isArchived: false }) } : undefined);
+      await sendPatch(c, body);
+      recordUndo({
+        label: msg ?? describePatch(body),
+        undo: () => sendPatch(c, prev),
+        redo: () => sendPatch(c, body),
+      });
     } catch (e) {
       toast((e as Error).message || 'Could not update the chat.', 'error');
     }
@@ -300,7 +325,7 @@ export function ChatList({
                          text-ink placeholder:text-ink-muted
                          focus:border-brand-primary focus:outline-none"
             />
-            <p className="px-2 text-[11px] leading-tight text-ink-muted">
+            <p className="px-2 text-[0.6875rem] leading-tight text-ink-muted">
               Type the full number with its country code (+972, +1, +44…). A number starting with 0
               is treated as local (+{countryCode}).
             </p>
@@ -354,9 +379,10 @@ export function ChatList({
           )}
         </div>
 
-        {/* Filter chips */}
+        {/* Filters: plain text tabs, and every label folded into one "Labels" menu,
+            so the bar stays one quiet line however many labels there are. */}
         {!showArchived && (
-          <div className="scroll-thin mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mt-1.5 flex items-center gap-0.5 text-xs">
             {filters
               .filter((f) => f.show)
               .map((f) => (
@@ -364,20 +390,49 @@ export function ChatList({
                   {f.label}
                 </Chip>
               ))}
-            {features.labels &&
-              labels.map((l) => (
-                <Chip
-                  key={l.id}
-                  active={labelFilter === l.id}
-                  onClick={() => {
-                    setFilter('all');
-                    setLabelFilter((cur) => (cur === l.id ? null : l.id));
-                  }}
-                >
-                  <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
-                  {l.name}
-                </Chip>
-              ))}
+            {features.labels && labels.length > 0 && (
+              <div className="ml-auto flex items-center">
+                <Dropdown
+                  align="right"
+                  trigger={
+                    <button
+                      type="button"
+                      title="Filter by label"
+                      className={
+                        'flex max-w-[9rem] items-center gap-1 rounded-md px-2 py-1 font-medium transition ' +
+                        (activeLabel ? 'text-brand-primary' : 'text-ink-muted hover:text-ink')
+                      }
+                    >
+                      {activeLabel ? (
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: activeLabel.color }} />
+                      ) : (
+                        <Tag size={13} />
+                      )}
+                      <span className="truncate">{activeLabel ? activeLabel.name : 'Labels'}</span>
+                      <ChevronDown size={13} className="shrink-0" />
+                    </button>
+                  }
+                  items={labels.map((l) => ({
+                    label: l.name,
+                    icon: <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />,
+                    onClick: () => {
+                      setFilter('all');
+                      setLabelFilter((cur) => (cur === l.id ? null : l.id));
+                    },
+                  }))}
+                />
+                {activeLabel && (
+                  <button
+                    type="button"
+                    onClick={() => setLabelFilter(null)}
+                    title="Clear label filter"
+                    className="rounded px-1 text-ink-muted hover:text-ink"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -492,14 +547,22 @@ export function ChatList({
   );
 }
 
+function describePatch(body: Record<string, boolean>): string {
+  if ('isPinned' in body) return body.isPinned ? 'Chat pinned' : 'Chat unpinned';
+  if ('isArchived' in body) return body.isArchived ? 'Chat archived' : 'Chat unarchived';
+  if ('markedUnread' in body) return body.markedUnread ? 'Marked as unread' : 'Marked as read';
+  if ('needsHuman' in body) return body.needsHuman ? 'Flagged as needing you' : 'Marked as handled';
+  return 'Chat updated';
+}
+
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={
-        'flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition ' +
-        (active ? 'bg-brand-action/20 text-brand-primary' : 'bg-white text-ink-muted hover:bg-black/5')
+        'shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium transition ' +
+        (active ? 'bg-black/[0.06] text-brand-primary' : 'text-ink-muted hover:text-ink')
       }
     >
       {children}
@@ -578,12 +641,12 @@ function ChatRow({
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
             {features.aiAgent && c.needsHuman && (
-              <span className="rounded-full bg-red-100 px-1.5 text-[10px] font-semibold text-red-700" title="The AI agent handed this chat to you">
+              <span className="rounded-full bg-red-100 px-1.5 text-[0.625rem] font-semibold text-red-700" title="The AI agent handed this chat to you">
                 Needs you
               </span>
             )}
             {features.aiAgent && !c.needsHuman && c.aiSuggestion && (
-              <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800" title="An AI draft is waiting for you">
+              <span className="rounded-full bg-amber-100 px-1.5 text-[0.625rem] font-semibold text-amber-800" title="An AI draft is waiting for you">
                 Draft
               </span>
             )}

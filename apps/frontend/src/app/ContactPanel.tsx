@@ -29,7 +29,7 @@ export function ContactPanel({
   onChanged: () => void;
   onOpenAi?: () => void;
 }) {
-  const { features, toast } = useAppData();
+  const { features, toast, recordUndo } = useAppData();
   const c = detail.contact;
   const [name, setName] = useState(c.displayName ?? '');
   const [email, setEmail] = useState(c.email ?? '');
@@ -61,12 +61,17 @@ export function ContactPanel({
   }
 
   async function removeLabel(labelId: string) {
-    try {
-      await api(`/api/conversations/${detail.id}/labels`, {
-        method: 'PUT',
-        body: { labelIds: detail.labels.filter((l) => l.id !== labelId).map((l) => l.id) },
-      });
+    const id = detail.id;
+    const before = detail.labels.map((l) => l.id);
+    const after = before.filter((x) => x !== labelId);
+    const put = async (labelIds: string[]) => {
+      await api(`/api/conversations/${id}/labels`, { method: 'PUT', body: { labelIds } });
       onChanged();
+    };
+    try {
+      await put(after);
+      const name = detail.labels.find((l) => l.id === labelId)?.name;
+      recordUndo({ label: name ? `Label “${name}” removed` : 'Label removed', undo: () => put(before), redo: () => put(after) });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -155,7 +160,7 @@ export function ContactPanel({
             <button type="button" onClick={onOpenAi} className="flex w-full items-center gap-3 text-left">
               <Headset size={20} strokeWidth={1.8} className="text-ink-muted" />
               <span className="flex-1">
-                <span className="block text-[15px] text-ink">AI agent</span>
+                <span className="block text-[0.9375rem] text-ink">AI agent</span>
                 <span className="block text-xs text-ink-muted">{detail.ai?.enabled ? (detail.ai.activeNow ? 'On' : 'On, outside its dates') : 'Off'}</span>
               </span>
               <ChevronRight size={18} className="text-ink-muted" />

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import { formatWhen } from './ui';
+import { useAppData } from './AppData';
 
 interface StarredItem {
   id: string;
@@ -25,6 +26,7 @@ interface Group {
 }
 
 export function StarredList({ onOpen }: { onOpen: (conversationId: string, messageId: string) => void }) {
+  const { recordUndo } = useAppData();
   const [items, setItems] = useState<StarredItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Groups the user folded closed (all open by default). */
@@ -49,8 +51,21 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
   }, [items]);
 
   async function unstar(id: string) {
+    const all = items;
     setItems((p) => p?.filter((x) => x.id !== id) ?? null);
-    await api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: false } }).catch(() => undefined);
+    try {
+      await api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: false } });
+      recordUndo({
+        label: 'Message unstarred',
+        undo: () => api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: true } }).then(() => setItems(all)),
+        redo: () =>
+          api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: false } }).then(() =>
+            setItems((p) => p?.filter((x) => x.id !== id) ?? null),
+          ),
+      });
+    } catch {
+      setItems(all);
+    }
   }
 
   function toggle(id: string) {
@@ -102,7 +117,7 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
                       <span dir="auto" className="min-w-0 flex-1 truncate text-ink">
                         {m.body?.replace(/\s+/g, ' ') || (m.mediaName ? `📎 ${m.mediaName}` : `[${m.type}]`)}
                       </span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-ink-muted group-hover:invisible">{formatWhen(new Date(m.sentAt))}</span>
+                      <span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-muted group-hover:invisible">{formatWhen(new Date(m.sentAt))}</span>
                     </button>
                     <button
                       type="button"

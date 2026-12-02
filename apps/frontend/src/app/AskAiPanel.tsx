@@ -146,12 +146,12 @@ export function AskAiPanel({ conversationId, onClose }: { conversationId: string
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openSession(s.id)}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-sm font-medium text-ink">{s.title}</span>
-                    <span className="shrink-0 text-[11px] text-ink-muted">{formatWhen(new Date(s.updatedAt))}</span>
+                    <span className="shrink-0 text-[0.6875rem] text-ink-muted">{formatWhen(new Date(s.updatedAt))}</span>
                   </div>
                   <div dir="auto" className="truncate text-xs text-ink-muted">
                     {s.preview || 'Empty'}
                   </div>
-                  {s.model && <div className="mt-0.5 text-[10px] text-brand-link">{s.model}</div>}
+                  {s.model && <div className="mt-0.5 text-[0.625rem] text-brand-link">{s.model}</div>}
                 </button>
                 <button type="button" title="Delete" onClick={() => void removeSession(s.id)} className="mt-0.5 text-ink-muted opacity-0 hover:text-red-600 group-hover:opacity-100">
                   <Trash2 size={15} />
@@ -196,7 +196,7 @@ export function AskAiPanel({ conversationId, onClose }: { conversationId: string
                 <div key={i} className={'flex ' + (m.role === 'user' ? 'justify-end' : 'justify-start')}>
                   <div className={'max-w-[88%] rounded-lg px-3 py-2 text-sm shadow-sm ' + (m.role === 'user' ? 'rounded-tr-none bg-chat-out' : 'rounded-tl-none bg-chat-in')}>
                     {m.actions && m.actions.length > 0 && (
-                      <div className="mb-1 text-[10px] text-ink-muted">
+                      <div className="mb-1 text-[0.625rem] text-ink-muted">
                         {m.actions.map((a) => `${a.ok ? '✓' : '✗'} ${a.action}`).join(' · ')}
                       </div>
                     )}

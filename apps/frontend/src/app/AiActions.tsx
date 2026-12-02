@@ -119,11 +119,11 @@ export function ActionsTab() {
             <div className="flex items-center gap-2">
               <span className={'h-2.5 w-2.5 rounded-full ' + (a.enabled ? 'bg-brand-action' : 'bg-gray-300')} />
               <span className="text-sm font-medium text-ink">{a.title}</span>
-              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase text-ink-muted">{a.kind === 'mailerlite' ? 'MailerLite' : a.config.method}</span>
-              <span className="ml-auto text-[11px] text-ink-muted">{a.allowInCustomerChats ? 'Ask AI + customer chats' : 'Ask AI only'}</span>
+              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[0.625rem] uppercase text-ink-muted">{a.kind === 'mailerlite' ? 'MailerLite' : a.config.method}</span>
+              <span className="ml-auto text-[0.6875rem] text-ink-muted">{a.allowInCustomerChats ? 'Ask AI + customer chats' : 'Ask AI only'}</span>
             </div>
             {a.description && <div className="mt-1 text-xs text-ink-muted">{a.description}</div>}
-            <div className="mt-1 font-mono text-[10px] text-ink-muted" dir="ltr">
+            <div className="mt-1 font-mono text-[0.625rem] text-ink-muted" dir="ltr">
               {a.functions.join(', ')}
             </div>
             <div className="mt-2 flex gap-1">
@@ -268,7 +268,7 @@ function ActionEditor({ draft: initial, onDone }: { draft: Draft; onDone: () => 
                 onChange={(e) => setCfg({ params: params.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)) })}
                 className={inputCls}
               />
-              <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
+              <label className="flex shrink-0 items-center gap-1 text-[0.6875rem] text-ink-muted">
                 <input
                   type="checkbox"
                   checked={p.required}
@@ -355,7 +355,7 @@ function ActionEditor({ draft: initial, onDone }: { draft: Draft; onDone: () => 
         </GhostButton>
         {testOut && (
           <pre
-            className={'scroll-thin mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg p-2 text-[11px] ' + (testOut.ok ? 'bg-black/[0.04] text-ink' : 'bg-red-50 text-red-700')}
+            className={'scroll-thin mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg p-2 text-[0.6875rem] ' + (testOut.ok ? 'bg-black/[0.04] text-ink' : 'bg-red-50 text-red-700')}
             dir="ltr"
           >
             {testOut.text || '(empty response)'}

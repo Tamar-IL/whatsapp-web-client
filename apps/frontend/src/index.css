@@ -21,6 +21,12 @@ html, body, #root {
   height: 100%;
 }
 
+/* Whole UI one notch smaller than the browser default (16px). Every Tailwind
+   size is in rem, so text, spacing and controls all scale together. */
+html {
+  font-size: 15px;
+}
+
 body {
   margin: 0;
   font-family: "Segoe UI", Helvetica, Arial, system-ui, sans-serif;

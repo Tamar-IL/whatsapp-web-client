@@ -356,7 +356,7 @@ export function NotesTool() {
           (focusId === n.id ? 'border-brand-action ring-2 ring-brand-action/30' : 'border-black/[0.08]')
         }
       >
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[0.6875rem]">
           <span className={'rounded-full px-2 py-0.5 font-semibold ' + (n.status === 'open' ? 'bg-brand-action/15 text-brand-primary' : 'bg-black/[0.06] text-ink-muted')}>
             {n.status === 'open' ? 'Open' : 'Fixed'}
           </span>
@@ -387,7 +387,7 @@ export function NotesTool() {
             {n.text}
           </div>
         )}
-        <div className="mt-1 text-[10px] text-ink-muted">
+        <div className="mt-1 text-[0.625rem] text-ink-muted">
           Viewport {n.viewportW}×{n.viewportH}
           {n.updatedAt !== n.createdAt && ` · edited ${when(n.updatedAt)}`}
         </div>
@@ -414,7 +414,7 @@ export function NotesTool() {
           </div>
         )}
         {historyFor === n.id && (
-          <ol className="mt-2 space-y-1 border-t border-black/[0.06] pt-2 text-[11px] text-ink-muted">
+          <ol className="mt-2 space-y-1 border-t border-black/[0.06] pt-2 text-[0.6875rem] text-ink-muted">
             {history.map((h) => (
               <li key={h.id} className="flex gap-2">
                 <span className="w-24 shrink-0">{when(h.at)}</span>
@@ -458,7 +458,7 @@ export function NotesTool() {
         >
           <StickyNote size={21} strokeWidth={1.9} />
           {openCount > 0 && (
-            <span className="absolute -right-1 -top-1 min-w-[20px] rounded-full bg-brand-action px-1.5 text-center text-[11px] font-bold leading-5 text-white">
+            <span className="absolute -right-1 -top-1 min-w-[20px] rounded-full bg-brand-action px-1.5 text-center text-[0.6875rem] font-bold leading-5 text-white">
               {openCount}
             </span>
           )}
@@ -552,10 +552,10 @@ export function NotesTool() {
                 <section key={g.pageUrl} className="mb-4">
                   <div className="mb-1.5 flex items-baseline gap-2 px-1">
                     <span className="truncate text-sm font-semibold text-ink">{g.pageTitle || g.pageUrl}</span>
-                    <span className="truncate text-[11px] text-ink-muted" dir="ltr">
+                    <span className="truncate text-[0.6875rem] text-ink-muted" dir="ltr">
                       {g.pageUrl}
                     </span>
-                    {g.pageUrl === currentPage && <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase text-brand-link">this page</span>}
+                    {g.pageUrl === currentPage && <span className="ml-auto shrink-0 text-[0.625rem] font-semibold uppercase text-brand-link">this page</span>}
                   </div>
                   <ul className="flex flex-col gap-2">{g.notes.map(card)}</ul>
                 </section>
@@ -595,7 +595,7 @@ function ToolBtn({ icon, label, onClick, danger, active }: { icon: React.ReactNo
       type="button"
       onClick={onClick}
       className={
-        'flex items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ' +
+        'flex items-center gap-1 rounded-md px-2 py-1 text-[0.6875rem] transition ' +
         (danger ? 'text-red-600 hover:bg-red-50' : active ? 'bg-black/[0.06] text-ink' : 'text-ink-muted hover:bg-black/[0.05] hover:text-ink')
       }
     >

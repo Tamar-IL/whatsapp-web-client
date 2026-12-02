@@ -170,11 +170,11 @@ export function EmojiPicker({
         </button>
       </div>
 
-      <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-ink-muted">{title}</div>
+      <div className="px-3 pb-1 pt-2 text-[0.6875rem] font-medium uppercase tracking-wide text-ink-muted">{title}</div>
 
       {tab === 'stickers' ? (
         <>
-          {stickersDisabled && <div className="mx-3 mb-1 rounded-lg bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">{stickersDisabled}</div>}
+          {stickersDisabled && <div className="mx-3 mb-1 rounded-lg bg-amber-50 px-2 py-1.5 text-[0.6875rem] text-amber-900">{stickersDisabled}</div>}
           <div className="grid h-64 grid-cols-5 content-start gap-1 overflow-y-auto px-2 pb-2">
             {list.map((e) => (
               <button
@@ -183,7 +183,7 @@ export function EmojiPicker({
                 disabled={Boolean(stickersDisabled)}
                 onClick={() => onSticker?.(e)}
                 title="Send as a sticker"
-                className="flex aspect-square items-center justify-center rounded-xl text-[40px] leading-none transition hover:scale-110 hover:bg-black/[0.04] disabled:pointer-events-none disabled:opacity-40"
+                className="flex aspect-square items-center justify-center rounded-xl text-[2.5rem] leading-none transition hover:scale-110 hover:bg-black/[0.04] disabled:pointer-events-none disabled:opacity-40"
               >
                 {e}
               </button>
@@ -199,7 +199,7 @@ export function EmojiPicker({
               type="button"
               onClick={() => pick(e)}
               title={e}
-              className="flex aspect-square items-center justify-center rounded-lg text-[22px] leading-none transition hover:bg-black/[0.06]"
+              className="flex aspect-square items-center justify-center rounded-lg text-[1.375rem] leading-none transition hover:bg-black/[0.06]"
             >
               {e}
             </button>

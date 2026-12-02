@@ -52,7 +52,7 @@ export function Modal({
         <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
           {onBack && <BackButton onClick={onBack} title={backLabel} />}
           <div className="min-w-0">
-            <h2 className="truncate text-[17px] font-medium text-ink">{title}</h2>
+            <h2 className="truncate text-[1.0625rem] font-medium text-ink">{title}</h2>
             {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
           </div>
         </div>
@@ -127,7 +127,7 @@ export function LabelChip({
     <span
       className={
         'group/chip relative inline-flex items-center rounded font-medium ' +
-        (large ? 'px-2 py-0.5 text-xs' : 'px-1.5 py-px text-[10px]')
+        (large ? 'px-2 py-0.5 text-xs' : 'px-1.5 py-px text-[0.625rem]')
       }
       style={{ backgroundColor: color, color: labelTextColor(color) }}
     >
@@ -304,7 +304,7 @@ export function Toggle({
     <div className="flex items-start justify-between gap-3 py-1.5">
       <div className="min-w-0">
         <div className="text-sm text-ink">{label}</div>
-        {hint && <div className="text-[11px] leading-snug text-ink-muted">{hint}</div>}
+        {hint && <div className="text-[0.6875rem] leading-snug text-ink-muted">{hint}</div>}
       </div>
       {sw}
     </div>
@@ -320,7 +320,7 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
     <label className="mb-3 flex flex-col gap-1">
       <span className="text-xs font-medium text-ink-muted">{label}</span>
       {children}
-      {hint && <span className="text-[11px] leading-snug text-ink-muted">{hint}</span>}
+      {hint && <span className="text-[0.6875rem] leading-snug text-ink-muted">{hint}</span>}
     </label>
   );
 }
@@ -554,7 +554,7 @@ export function Collapsible({
         aria-expanded={open}
       >
         {icon && <span className="text-ink-muted">{icon}</span>}
-        <span className="flex-1 text-[15px] text-ink">{title}</span>
+        <span className="flex-1 text-[0.9375rem] text-ink">{title}</span>
         {right}
         <ChevronDown size={18} className={'text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
       </button>
@@ -763,7 +763,7 @@ export function Select<T extends string>({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{o.label}</span>
-                    {o.hint && <span className="block truncate text-[11px] font-normal text-ink-muted">{o.hint}</span>}
+                    {o.hint && <span className="block truncate text-[0.6875rem] font-normal text-ink-muted">{o.hint}</span>}
                   </span>
                   {selected && <Check size={15} strokeWidth={2.2} className="shrink-0" />}
                 </li>
@@ -804,7 +804,7 @@ export class ErrorBoundary extends Component<
     return (
       <div className="flex h-full items-center justify-center bg-[#f0f2f5] p-6">
         <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm">
-          <div className="mb-1 text-[15px] font-medium text-ink">{this.props.label ?? 'This part of the page hit a problem.'}</div>
+          <div className="mb-1 text-[0.9375rem] font-medium text-ink">{this.props.label ?? 'This part of the page hit a problem.'}</div>
           <div className="mb-4 break-words text-xs text-ink-muted">{this.state.error.message}</div>
           <PrimaryButton onClick={() => this.setState({ error: null })}>Try again</PrimaryButton>
         </div>

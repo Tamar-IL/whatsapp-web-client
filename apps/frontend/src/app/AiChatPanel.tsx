@@ -179,7 +179,7 @@ export function AiChatPanel({
                 <Headset size={22} strokeWidth={1.8} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[15px] text-ink">{cfg.enabled ? 'On in this chat' : 'Off in this chat'}</div>
+                <div className="text-[0.9375rem] text-ink">{cfg.enabled ? 'On in this chat' : 'Off in this chat'}</div>
                 <div className="text-xs text-ink-muted">
                   {cfg.enabled ? (blocked ? `Not answering now — ${blocked}` : `Active · ${sentToday} AI repl${sentToday === 1 ? 'y' : 'ies'} today`) : 'You answer this chat yourself.'}
                 </div>
@@ -267,13 +267,13 @@ export function AiChatPanel({
                         />
                         <span className="min-w-0">
                           <span className="block text-sm text-ink">{a.title}</span>
-                          {a.description && <span className="block truncate text-[11px] text-ink-muted">{a.description}</span>}
+                          {a.description && <span className="block truncate text-[0.6875rem] text-ink-muted">{a.description}</span>}
                         </span>
                       </label>
                     );
                   })}
                 </div>
-                {customerActions && <div className="mt-1 text-[11px] text-ink-muted">Standard = the actions marked “allowed in customer chats”.</div>}
+                {customerActions && <div className="mt-1 text-[0.6875rem] text-ink-muted">Standard = the actions marked “allowed in customer chats”.</div>}
               </>
             )}
           </section>
@@ -304,14 +304,14 @@ export function AiChatPanel({
                     </GhostButton>
                   ))}
                 </div>
-                <label className="mb-1 block text-[11px] text-ink-muted">From (empty = now)</label>
+                <label className="mb-1 block text-[0.6875rem] text-ink-muted">From (empty = now)</label>
                 <input
                   type="datetime-local"
                   value={cfg.activeFrom ? toLocalInput(new Date(cfg.activeFrom)) : ''}
                   onChange={(e) => set('activeFrom', e.target.value ? new Date(e.target.value).toISOString() : null)}
                   className={inputCls + ' mb-2'}
                 />
-                <label className="mb-1 block text-[11px] text-ink-muted">Until</label>
+                <label className="mb-1 block text-[0.6875rem] text-ink-muted">Until</label>
                 <input
                   type="datetime-local"
                   value={cfg.activeUntil ? toLocalInput(new Date(cfg.activeUntil)) : ''}

@@ -43,7 +43,7 @@ export function LabelPicker({
   onSavedLabels?: (labels: SavedLabel[]) => void;
 }) {
   const target: 'chat' | 'message' = messageId ? 'message' : 'chat';
-  const { labels: all, reloadLabels } = useAppData();
+  const { labels: all, reloadLabels, recordUndo } = useAppData();
   const labels = all.filter((l) => labelFits(l, target));
   const [chosen, setChosen] = useState<Set<string>>(new Set(selected));
   const [newName, setNewName] = useState('');
@@ -82,12 +82,17 @@ export function LabelPicker({
     setError(null);
     try {
       const ids = [...chosen].filter((id) => labels.some((l) => l.id === id));
-      if (messageId) {
-        const r = await api<{ labels: SavedLabel[] }>(`/api/messages/${messageId}/labels`, { method: 'PUT', body: { labelIds: ids } });
-        onSavedLabels?.(r.labels);
-      } else if (conversationId) {
-        await api(`/api/conversations/${conversationId}/labels`, { method: 'PUT', body: { labelIds: ids } });
-      }
+      // Undo puts back exactly what was there before (including labels of the
+      // other kind this picker doesn't show). Server events refresh the views.
+      const put = (labelIds: string[]) =>
+        messageId
+          ? api<{ labels: SavedLabel[] }>(`/api/messages/${messageId}/labels`, { method: 'PUT', body: { labelIds } })
+          : api(`/api/conversations/${conversationId}/labels`, { method: 'PUT', body: { labelIds } });
+      const before = [...selected];
+      const r = await put(ids);
+      if (messageId) onSavedLabels?.((r as { labels: SavedLabel[] }).labels);
+      const same = before.length === ids.length && before.every((x) => ids.includes(x));
+      if (!same) recordUndo({ label: 'Labels changed', undo: () => put(before), redo: () => put(ids) });
       onSaved?.();
       onClose();
     } catch (e) {
@@ -122,7 +127,7 @@ export function LabelPicker({
             <input type="checkbox" checked={chosen.has(l.id)} onChange={() => toggle(l.id)} className="h-4 w-4 accent-[#128C7E]" />
             <span className="h-3 w-3 rounded-full" style={{ backgroundColor: l.color }} />
             <span className="flex-1 text-sm text-ink">{l.name}</span>
-            {(l.scope ?? 'chat') === 'both' && <span className="text-[10px] text-ink-muted">chats & messages</span>}
+            {(l.scope ?? 'chat') === 'both' && <span className="text-[0.625rem] text-ink-muted">chats & messages</span>}
           </label>
         ))}
       </div>

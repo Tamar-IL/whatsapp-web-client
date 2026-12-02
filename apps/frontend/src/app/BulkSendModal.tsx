@@ -60,7 +60,7 @@ function CampaignList({ onClose, onNew, onOpen }: { onClose: () => void; onNew: 
             <button type="button" onClick={() => onOpen(c.id)} className="block w-full rounded-xl border border-gray-200 px-4 py-3 text-left hover:border-brand-primary">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-ink">{c.name}</span>
-                <span className="text-[11px] text-ink-muted">{formatWhen(new Date(c.createdAt))}</span>
+                <span className="text-[0.6875rem] text-ink-muted">{formatWhen(new Date(c.createdAt))}</span>
               </div>
               <div className="mt-0.5 text-xs text-ink-muted">
                 {c.templateName} · {c.status === 'running' ? `sending… ${c.sent + c.failed + c.skipped}/${c.total}` : c.status} · ✓ {c.sent} · ✗ {c.failed}
@@ -243,7 +243,7 @@ function NewCampaign({ onClose, onBack, onCreated }: { onClose: () => void; onBa
                     className="h-4 w-4 accent-[#128C7E]"
                   />
                   <span className="min-w-0 flex-1 truncate text-sm text-ink">{displayName(c)}</span>
-                  <span className="text-[11px] text-ink-muted" dir="ltr">
+                  <span className="text-[0.6875rem] text-ink-muted" dir="ltr">
                     {c.contact.phoneNumber}
                   </span>
                 </label>
@@ -310,7 +310,7 @@ function CampaignReport({ id, onClose, onBack }: { id: string; onClose: () => vo
             ].map(([l, n, cls]) => (
               <div key={String(l)} className="rounded-xl bg-black/[0.03] py-2">
                 <div className={'text-lg font-semibold ' + cls}>{n}</div>
-                <div className="text-[11px] text-ink-muted">{l}</div>
+                <div className="text-[0.6875rem] text-ink-muted">{l}</div>
               </div>
             ))}
           </div>

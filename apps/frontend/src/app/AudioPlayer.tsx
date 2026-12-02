@@ -208,7 +208,7 @@ export function AudioPlayer({
             background: `linear-gradient(to right, #8696a0 ${pct}%, rgba(0,0,0,0.15) ${pct}%)`,
           }}
         />
-        <div className="mt-1 flex items-center justify-between text-[10px] text-ink-muted">
+        <div className="mt-1 flex items-center justify-between text-[0.625rem] text-ink-muted">
           <span>{fmt(current)} {duration ? `/ ${fmt(duration)}` : ''}</span>
           <EmailMediaButton messageId={messageId} label="email" />
         </div>

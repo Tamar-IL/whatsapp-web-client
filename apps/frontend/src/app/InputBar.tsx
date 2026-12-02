@@ -700,7 +700,7 @@ export function InputBar({
             </div>
 
             <div className="mb-2 rounded-lg bg-black/5 px-2.5 py-2">
-              <div className="mb-0.5 text-[11px] font-medium text-ink-muted">Message</div>
+              <div className="mb-0.5 text-[0.6875rem] font-medium text-ink-muted">Message</div>
               <div className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-ink">
                 {text.trim() || '—'}
               </div>
@@ -717,7 +717,7 @@ export function InputBar({
                     className="flex-1 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm
                                text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
                   />
-                  <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-ink-muted">
+                  <span className="w-8 shrink-0 text-right text-[0.6875rem] tabular-nums text-ink-muted">
                     {label.length}/{MAX_BUTTON_CHARS}
                   </span>
                   <button
@@ -744,7 +744,7 @@ export function InputBar({
 
             {/* The 3-button ceiling is the approval boundary, so it is stated
                 rather than left as an unexplained disabled "Add button". */}
-            <p className="mb-2 text-[11px] leading-snug text-ink-muted">
+            <p className="mb-2 text-[0.6875rem] leading-snug text-ink-muted">
               Up to {MAX_BUTTONS} buttons. Sends right away with no Meta approval, because the
               24-hour window is open. Tapping one sends its text back to you as a normal reply.
             </p>
@@ -766,7 +766,7 @@ export function InputBar({
       {slash && (
         <div className="absolute bottom-full left-4 right-4 z-20 mb-2 flex justify-center">
           <div className="scroll-thin max-h-64 w-full max-w-lg overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
-            <div className="px-3 py-1 text-[11px] font-medium text-ink-muted">Saved replies · ↑↓ to choose, Enter to insert</div>
+            <div className="px-3 py-1 text-[0.6875rem] font-medium text-ink-muted">Saved replies · ↑↓ to choose, Enter to insert</div>
             {slash.matches.map((r, i) => (
               <button
                 key={r.id}
@@ -889,7 +889,7 @@ export function InputBar({
       )}
       {formatted && /[*_~]|```/.test(text) && (
         <div className="mb-2 rounded-lg bg-white/70 px-3 py-1.5 text-sm text-ink">
-          <div className="mb-0.5 text-[10px] uppercase tracking-wide text-ink-muted">Preview</div>
+          <div className="mb-0.5 text-[0.625rem] uppercase tracking-wide text-ink-muted">Preview</div>
           <div className="max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
             <RichText text={text} />
           </div>

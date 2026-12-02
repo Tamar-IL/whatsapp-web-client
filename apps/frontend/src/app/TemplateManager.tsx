@@ -203,13 +203,13 @@ export function TemplateManager({ onClose }: { onClose: () => void }) {
           <li key={t.sid} className="rounded-xl border border-gray-200 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium text-ink">{t.friendlyName}</span>
-              <span className={'rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ' + (STATUS_STYLE[t.status] ?? 'bg-gray-100 text-ink-muted')}>
+              <span className={'rounded-full px-2 py-0.5 text-[0.625rem] font-semibold uppercase ' + (STATUS_STYLE[t.status] ?? 'bg-gray-100 text-ink-muted')}>
                 {t.status === 'unsubmitted' ? 'not submitted' : t.status}
               </span>
-              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase text-ink-muted">{t.language}</span>
-              {t.category && <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase text-ink-muted">{t.category}</span>}
-              <span className="text-[10px] text-ink-muted">{t.kind}</span>
-              {t.updatedAt && <span className="ml-auto text-[11px] text-ink-muted">{formatWhen(new Date(t.updatedAt))}</span>}
+              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[0.625rem] uppercase text-ink-muted">{t.language}</span>
+              {t.category && <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[0.625rem] uppercase text-ink-muted">{t.category}</span>}
+              <span className="text-[0.625rem] text-ink-muted">{t.kind}</span>
+              {t.updatedAt && <span className="ml-auto text-[0.6875rem] text-ink-muted">{formatWhen(new Date(t.updatedAt))}</span>}
             </div>
             <div className="mt-1.5 whitespace-pre-wrap rounded-lg bg-chat-out/60 px-3 py-2 text-sm text-ink">{t.body}</div>
             {t.actions.length > 0 && (

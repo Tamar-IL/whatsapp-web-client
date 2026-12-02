@@ -114,7 +114,7 @@ export function SettingsNav({ active, onPick }: { active: SettingsSection | null
                 >
                   <span className="text-ink-muted">{it.icon}</span>
                   <span className="min-w-0 flex-1 border-b border-black/[0.04] pb-0.5">
-                    <span className="block text-[15px] text-ink">{it.label}</span>
+                    <span className="block text-[0.9375rem] text-ink">{it.label}</span>
                     <span className="block truncate text-xs text-ink-muted">{it.hint}</span>
                   </span>
                 </button>
@@ -134,7 +134,7 @@ export function SettingsContent({ section }: { section: SettingsSection }) {
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-[60px] shrink-0 items-center gap-3 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
         <span className="text-ink-muted">{item.icon}</span>
-        <h2 className="text-[17px] font-medium text-ink">{item.label}</h2>
+        <h2 className="text-[1.0625rem] font-medium text-ink">{item.label}</h2>
       </div>
       <div className="scroll-thin flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl px-6 py-6">
@@ -396,6 +396,17 @@ function AwayTab() {
 
 // ===== AI agent =====
 
+/** What DELETE /api/labels/:id hands back, for undo. */
+interface DeletedLabel {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  scope: LabelScope;
+  conversationIds: string[];
+  messageIds: string[];
+}
+
 interface AiChatRow {
   conversationId: string;
   name: string;
@@ -589,7 +600,7 @@ function AiTab() {
                 {c.enabled ? (c.mode === 'auto' ? 'replies by itself' : 'drafts') : 'off'}
                 {c.rangeType === 'temporary' && c.activeUntil ? ` · until ${new Date(c.activeUntil).toLocaleDateString()}` : c.enabled ? ' · permanent' : ''}
               </span>
-              {c.enabled && c.blocked && <span className="block text-[11px] text-amber-700">{c.blocked}</span>}
+              {c.enabled && c.blocked && <span className="block text-[0.6875rem] text-amber-700">{c.blocked}</span>}
             </span>
             <span className={'h-2.5 w-2.5 shrink-0 rounded-full ' + (c.enabled && !c.blocked ? 'bg-brand-action' : 'bg-gray-300')} />
           </li>
@@ -602,7 +613,7 @@ function AiTab() {
 // ===== Labels =====
 
 function LabelsTab() {
-  const { labels, reloadLabels } = useAppData();
+  const { labels, reloadLabels, recordUndo } = useAppData();
   const [name, setName] = useState('');
   const [color, setColor] = useState(LABEL_COLORS[0]!);
   const [scope, setScope] = useState<LabelScope>('chat');
@@ -649,6 +660,18 @@ function LabelsTab() {
             count={l.count ?? 0}
             messageCount={l.messageCount ?? 0}
             run={run}
+            onDelete={() =>
+              void run(async () => {
+                const r = await api<{ deleted: DeletedLabel | null }>(`/api/labels/${l.id}`, { method: 'DELETE' });
+                const snap = r.deleted;
+                if (!snap) return;
+                recordUndo({
+                  label: `Label “${snap.name}” deleted`,
+                  undo: () => api('/api/labels/restore', { method: 'POST', body: snap }).then(reloadLabels),
+                  redo: () => api(`/api/labels/${snap.id}`, { method: 'DELETE' }).then(reloadLabels),
+                });
+              })
+            }
           />
         ))}
       </ul>
@@ -665,6 +688,7 @@ function LabelRow({
   count,
   messageCount,
   run,
+  onDelete,
 }: {
   id: string;
   name: string;
@@ -673,6 +697,7 @@ function LabelRow({
   count: number;
   messageCount: number;
   run: (fn: () => Promise<unknown>) => Promise<void>;
+  onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [n, setN] = useState(name);
@@ -699,7 +724,7 @@ function LabelRow({
     <li className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2">
       <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
       <span className="flex-1 text-sm text-ink">{name}</span>
-      <span className="rounded-full bg-black/5 px-2 py-0.5 text-[10px] text-ink-muted">{SCOPE_NAMES[scope]}</span>
+      <span className="rounded-full bg-black/5 px-2 py-0.5 text-[0.625rem] text-ink-muted">{SCOPE_NAMES[scope]}</span>
       <span className="text-xs text-ink-muted">
         {[
           scope !== 'message' && `${count} chat${count === 1 ? '' : 's'}`,
@@ -711,7 +736,7 @@ function LabelRow({
       <GhostButton small onClick={() => setEditing(true)}>
         Edit
       </GhostButton>
-      <GhostButton small danger onClick={() => confirm(`Delete the label “${name}”? Chats keep everything else.`) && void run(() => api(`/api/labels/${id}`, { method: 'DELETE' }))}>
+      <GhostButton small danger onClick={onDelete} title="Delete (Ctrl+Z to undo)">
         Delete
       </GhostButton>
     </li>
@@ -721,7 +746,7 @@ function LabelRow({
 // ===== Saved replies =====
 
 function RepliesTab() {
-  const { savedReplies, reloadSavedReplies } = useAppData();
+  const { savedReplies, reloadSavedReplies, recordUndo } = useAppData();
   const [editing, setEditing] = useState<{ id?: string; shortcut: string; body: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -777,7 +802,30 @@ function RepliesTab() {
             <GhostButton small onClick={() => setEditing({ id: r.id, shortcut: r.shortcut, body: r.body })}>
               Edit
             </GhostButton>
-            <GhostButton small danger onClick={() => confirm(`Delete /${r.shortcut}?`) && void api(`/api/saved-replies/${r.id}`, { method: 'DELETE' }).then(reloadSavedReplies)}>
+            <GhostButton
+              small
+              danger
+              title="Delete (Ctrl+Z to undo)"
+              onClick={() => {
+                // Undo re-creates it; the id changes, so redo finds it by shortcut.
+                const snap = { shortcut: r.shortcut, body: r.body, sortOrder: r.sortOrder ?? 0 };
+                let currentId = r.id;
+                const del = () => api(`/api/saved-replies/${currentId}`, { method: 'DELETE' }).then(reloadSavedReplies);
+                void del()
+                  .then(() =>
+                    recordUndo({
+                      label: `/${r.shortcut} deleted`,
+                      undo: () =>
+                        api<{ reply: { id: string } }>('/api/saved-replies', { method: 'POST', body: snap }).then((x) => {
+                          currentId = x.reply.id;
+                          return reloadSavedReplies();
+                        }),
+                      redo: del,
+                    }),
+                  )
+                  .catch((e: Error) => alert(e.message));
+              }}
+            >
               Delete
             </GhostButton>
           </li>

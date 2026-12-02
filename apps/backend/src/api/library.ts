@@ -97,12 +97,84 @@ labelsRouter.patch(
   }),
 );
 
+/**
+ * DELETE /api/labels/:id — returns what was deleted (the label and every chat
+ * and message that carried it), so the client can hand it back to
+ * POST /api/labels/restore when the operator presses Ctrl+Z.
+ */
 labelsRouter.delete(
   '/:id',
   asyncHandler(async (req, res) => {
-    await prisma.label.delete({ where: { id: req.params.id! } }).catch(() => undefined);
+    const id = req.params.id!;
+    const label = await prisma.label.findUnique({
+      where: { id },
+      include: {
+        conversations: { select: { conversationId: true } },
+        messages: { select: { messageId: true } },
+      },
+    });
+    if (!label) {
+      res.json({ ok: true, deleted: null });
+      return;
+    }
+    await prisma.label.delete({ where: { id } }).catch(() => undefined);
     emitEphemeral('library.changed', null, { kind: 'labels' });
-    res.json({ ok: true });
+    if (label.conversations.length) emitEphemeral('conversation.updated', null, { labels: true });
+    res.json({
+      ok: true,
+      deleted: {
+        id: label.id,
+        name: label.name,
+        color: label.color,
+        sortOrder: label.sortOrder,
+        scope: label.scope,
+        conversationIds: label.conversations.map((c) => c.conversationId),
+        messageIds: label.messages.map((m) => m.messageId),
+      },
+    });
+  }),
+);
+
+const restoreSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z.string().trim().min(1).max(40),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  sortOrder: z.number().int(),
+  scope: z.enum(['chat', 'message', 'both']),
+  conversationIds: z.array(z.string()).max(100_000),
+  messageIds: z.array(z.string()).max(100_000),
+});
+
+/** POST /api/labels/restore — undo a delete: same id, same chats and messages. */
+labelsRouter.post(
+  '/restore',
+  asyncHandler(async (req, res) => {
+    const parsed = restoreSchema.safeParse(req.body);
+    if (!parsed.success) throw new ApiError(400, 'BAD_INPUT', 'Invalid label.');
+    const { conversationIds, messageIds, ...data } = parsed.data;
+    const dup = await prisma.label.findFirst({ where: { OR: [{ name: data.name }, { id: data.id }] } });
+    if (dup) throw new ApiError(409, 'DUPLICATE', `A label named “${data.name}” already exists.`);
+    await prisma.$transaction(async (tx) => {
+      await tx.label.create({ data });
+      // Chats or messages deleted meanwhile are simply skipped.
+      const convs = await tx.conversation.findMany({ where: { id: { in: conversationIds } }, select: { id: true } });
+      const msgs = await tx.message.findMany({ where: { id: { in: messageIds } }, select: { id: true } });
+      if (convs.length) {
+        await tx.conversationLabel.createMany({
+          data: convs.map((c) => ({ conversationId: c.id, labelId: data.id })),
+          skipDuplicates: true,
+        });
+      }
+      if (msgs.length) {
+        await tx.messageLabel.createMany({
+          data: msgs.map((m) => ({ messageId: m.id, labelId: data.id })),
+          skipDuplicates: true,
+        });
+      }
+    });
+    emitEphemeral('library.changed', null, { kind: 'labels' });
+    if (conversationIds.length) emitEphemeral('conversation.updated', null, { labels: true });
+    res.status(201).json({ ok: true });
   }),
 );
 

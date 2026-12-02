@@ -259,7 +259,7 @@ export function ConversationView({
   const [inject, setInject] = useState<{ text: string; nonce: number } | null>(null);
   const [, setTick] = useState(0);
   const { socket } = useRealtime();
-  const { features, toast } = useAppData();
+  const { features, toast, recordUndo } = useAppData();
   const bottomRef = useRef<HTMLDivElement>(null);
   const skipAutoScroll = useRef(false);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -548,21 +548,47 @@ export function ConversationView({
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
   }, []);
 
+  async function sendFlag(id: string, body: { isPinned?: boolean; isStarred?: boolean }) {
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, ...body } : x)));
+    await api(`/api/messages/${id}`, { method: 'PATCH', body });
+    if (body.isPinned !== undefined) loadPinned();
+  }
+
   async function flagMessage(m: ChatMessage, body: { isPinned?: boolean; isStarred?: boolean }) {
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...body } : x)));
+    // The pinned bar passes only an id, so read the current state from the list.
+    const cur = messagesRef.current.find((x) => x.id === m.id) ?? m;
+    const prev = {
+      ...(body.isPinned !== undefined && { isPinned: Boolean(cur.isPinned) }),
+      ...(body.isStarred !== undefined && { isStarred: Boolean(cur.isStarred) }),
+    };
     try {
-      await api(`/api/messages/${m.id}`, { method: 'PATCH', body });
-      if (body.isPinned !== undefined) loadPinned();
+      await sendFlag(m.id, body);
+      const label =
+        body.isPinned !== undefined
+          ? body.isPinned ? 'Message pinned' : 'Message unpinned'
+          : body.isStarred ? 'Message starred' : 'Message unstarred';
+      recordUndo({ label, undo: () => sendFlag(m.id, prev), redo: () => sendFlag(m.id, body) });
     } catch (e) {
       toast((e as Error).message || 'Could not update the message.', 'error');
     }
   }
 
+  async function putMessageLabels(id: string, labels: NonNullable<ChatMessage['labels']>) {
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, labels } : x)));
+    await api(`/api/messages/${id}/labels`, { method: 'PUT', body: { labelIds: labels.map((l) => l.id) } });
+  }
+
   async function removeMessageLabel(m: ChatMessage, labelId: string) {
-    const rest = (m.labels ?? []).filter((l) => l.id !== labelId);
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: rest } : x)));
+    const before = m.labels ?? [];
+    const rest = before.filter((l) => l.id !== labelId);
     try {
-      await api(`/api/messages/${m.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+      await putMessageLabels(m.id, rest);
+      const name = before.find((l) => l.id === labelId)?.name;
+      recordUndo({
+        label: name ? `Label “${name}” removed` : 'Label removed',
+        undo: () => putMessageLabels(m.id, before),
+        redo: () => putMessageLabels(m.id, rest),
+      });
     } catch (e) {
       setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: m.labels } : x)));
       toast((e as Error).message || 'Could not remove the label.', 'error');
@@ -598,10 +624,21 @@ export function ConversationView({
 
   async function patchConv(body: Record<string, unknown>, msg?: string) {
     if (!conversationId) return;
-    try {
-      await api(`/api/conversations/${conversationId}`, { method: 'PATCH', body });
+    const id = conversationId;
+    // Flags a person toggles by hand can be taken back with Ctrl+Z.
+    const reversible = ['isPinned', 'isArchived', 'markedUnread'].filter((k) => k in body);
+    const prev: Record<string, unknown> = {};
+    for (const k of reversible) prev[k] = Boolean((detail as Record<string, unknown> | null)?.[k]);
+    if (body.isArchived && detail?.isPinned) prev.isPinned = true;
+    const send = async (b: Record<string, unknown>) => {
+      await api(`/api/conversations/${id}`, { method: 'PATCH', body: b });
       loadDetail();
-      if (msg) toast(msg, 'ok');
+    };
+    try {
+      await send(body);
+      if (reversible.length) {
+        recordUndo({ label: msg ?? (body.isPinned ? 'Chat pinned' : 'Chat unpinned'), undo: () => send(prev), redo: () => send(body) });
+      } else if (msg) toast(msg, 'ok');
       if (body.isArchived) onLeave?.();
     } catch (e) {
       toast((e as Error).message || 'Could not update the chat.', 'error');
@@ -727,7 +764,7 @@ export function ConversationView({
                     className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none"
                   />
                   {hits && (
-                    <span className="shrink-0 text-[11px] tabular-nums text-ink-muted">
+                    <span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-muted">
                       {hits.length ? `${hitIdx + 1}/${hits.length}${hits.length === 100 ? '+' : ''}` : 'None'}
                     </span>
                   )}
@@ -1005,7 +1042,7 @@ function PinnedMenu({
         }
       >
         <Pin size={17} strokeWidth={1.8} />
-        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-link px-1 text-[9px] font-semibold leading-none text-white">
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-link px-1 text-[0.5625rem] font-semibold leading-none text-white">
           {pinned.length}
         </span>
       </button>
@@ -1190,7 +1227,7 @@ function Bubble({
       >
         {menu}
         {message.origin && ORIGIN_BADGE[message.origin] && (
-          <div className="mb-0.5 flex items-center gap-1 pr-5 text-[10px] font-medium text-ink-muted">
+          <div className="mb-0.5 flex items-center gap-1 pr-5 text-[0.625rem] font-medium text-ink-muted">
             {(() => {
               const b = ORIGIN_BADGE[message.origin!]!;
               return (
@@ -1229,7 +1266,7 @@ function Bubble({
         {message.body && <div dir="auto" className="whitespace-pre-wrap break-words pr-4">
             {searchTerm ? <Highlight text={message.body} term={searchTerm} /> : <RichText text={message.body} />}
           </div>}
-        <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-ink-muted">
+        <div className="mt-0.5 flex items-center justify-end gap-1 text-[0.625rem] text-ink-muted">
           {message.isPinned && features.pinMessages && (
             <RemovableIcon icon={<Pin size={11} />} title="Unpin" onRemove={() => onFlag({ isPinned: false })} />
           )}
@@ -1242,7 +1279,7 @@ function Bubble({
           {outbound && <StatusTick status={message.status} />}
         </div>
         {canRetry && (
-          <button type="button" onClick={onRetry} className="mt-1 text-[11px] font-medium text-red-600 hover:underline">
+          <button type="button" onClick={onRetry} className="mt-1 text-[0.6875rem] font-medium text-red-600 hover:underline">
             <span className="inline-flex items-center gap-1"><RotateCw size={11} /> Retry</span>
           </button>
         )}
@@ -1304,7 +1341,7 @@ function DateDivider({ iso }: { iso: string }) {
   return (
     <div className="my-2 flex justify-center">
       <span
-        className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-medium text-ink-muted shadow-sm"
+        className="rounded-full bg-white/90 px-3 py-1 text-[0.6875rem] font-medium text-ink-muted shadow-sm"
         // Hovering gives the exact date even when the label reads "היום".
         title={new Date(iso).toLocaleDateString('he-IL', {
           weekday: 'long',
@@ -1382,7 +1419,7 @@ function MediaContent({
           className="max-h-72 cursor-pointer rounded object-cover"
           title="Click to view full size"
         />
-        <div className="mt-1 text-[11px]">
+        <div className="mt-1 text-[0.6875rem]">
           <EmailMediaButton messageId={message.id} label="✉ Email to me" />
         </div>
       </div>
@@ -1392,7 +1429,7 @@ function MediaContent({
     return (
       <div className="mb-1">
         <video controls src={url} onError={() => setFailed(true)} className="max-h-72 rounded" />
-        <div className="mt-1 text-[11px]">
+        <div className="mt-1 text-[0.6875rem]">
           <EmailMediaButton messageId={message.id} label="✉ Email to me" />
         </div>
       </div>

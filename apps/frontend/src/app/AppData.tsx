@@ -80,6 +80,7 @@ export interface SavedReply {
   id: string;
   shortcut: string;
   body: string;
+  sortOrder?: number;
 }
 
 export interface Toast {
@@ -102,6 +103,13 @@ interface AppDataState {
   toasts: Toast[];
   toast: (text: string, tone?: Toast['tone'], action?: Toast['action']) => void;
   dismissToast: (id: number) => void;
+  /**
+   * Remember a change so Ctrl+Z can take it back (and Ctrl+Y / Ctrl+Shift+Z
+   * redo it). Also shows a toast with an Undo button.
+   */
+  recordUndo: (entry: UndoEntry) => void;
+  undo: () => void;
+  redo: () => void;
   /** AI models: suggestions plus every chat model the API key can use. */
   models: string[];
   reloadModels: () => void;
@@ -133,6 +141,23 @@ const ALL_ON: Features = {
   templateManager: true,
   aiAgent: true,
 };
+
+/** One reversible change. Both directions talk to the server themselves. */
+export interface UndoEntry {
+  /** Past tense, shown in the toast: "Label removed". */
+  label: string;
+  undo: () => unknown;
+  redo: () => unknown;
+}
+
+const UNDO_LIMIT = 30;
+
+/** Ctrl+Z inside a text field is the field's own undo, not ours. */
+function isTyping(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT';
+}
 
 const Ctx = createContext<AppDataState | null>(null);
 
@@ -194,6 +219,70 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [dismissToast],
   );
 
+  // Undo / redo stacks. Kept in refs: the keyboard handler and toast buttons
+  // must always see the latest stack, and nothing renders from them.
+  const undoStack = useRef<UndoEntry[]>([]);
+  const redoStack = useRef<UndoEntry[]>([]);
+  const busy = useRef(false);
+
+  const step = useCallback(
+    async (dir: 'undo' | 'redo') => {
+      if (busy.current) return;
+      const from = dir === 'undo' ? undoStack : redoStack;
+      const to = dir === 'undo' ? redoStack : undoStack;
+      const entry = from.current.pop();
+      if (!entry) {
+        toast(dir === 'undo' ? 'Nothing to undo' : 'Nothing to redo');
+        return;
+      }
+      busy.current = true;
+      try {
+        await entry[dir]();
+        to.current.push(entry);
+        toast(
+          dir === 'undo' ? `Undone: ${entry.label}` : `Redone: ${entry.label}`,
+          'info',
+          dir === 'undo'
+            ? { label: 'Redo', onClick: () => void step('redo') }
+            : { label: 'Undo', onClick: () => void step('undo') },
+        );
+      } catch (e) {
+        toast((e as Error).message || `Could not ${dir}.`, 'error');
+      } finally {
+        busy.current = false;
+      }
+    },
+    [toast],
+  );
+  const undo = useCallback(() => void step('undo'), [step]);
+  const redo = useCallback(() => void step('redo'), [step]);
+
+  const recordUndo = useCallback(
+    (entry: UndoEntry) => {
+      undoStack.current.push(entry);
+      if (undoStack.current.length > UNDO_LIMIT) undoStack.current.shift();
+      redoStack.current = [];
+      toast(entry.label, 'ok', { label: 'Undo', onClick: () => void step('undo') });
+    },
+    [toast, step],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target)) return;
+      // e.code, not e.key: with a Hebrew keyboard layout the Z key types "ז".
+      if (e.code === 'KeyZ' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
   useEffect(() => {
     if (settings?.ai.hasApiKey) reloadModels();
   }, [settings?.ai.hasApiKey, reloadModels]);
@@ -252,12 +341,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       toasts,
       toast,
       dismissToast,
+      recordUndo,
+      undo,
+      redo,
       models: [...new Set([...aiModels, ...accountModels])],
       reloadModels,
       registerRingtones,
       ringtoneFor,
     }),
-    [settings, aiModels, accountModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast, reloadModels, registerRingtones, ringtoneFor],
+    [settings, aiModels, accountModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast, recordUndo, undo, redo, reloadModels, registerRingtones, ringtoneFor],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
