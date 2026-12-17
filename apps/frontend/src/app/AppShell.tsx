@@ -215,6 +215,7 @@ function Layout() {
               onJumped={onJumped}
               onLeave={() => setSelectedId(null)}
               onOpenSettings={(s) => openSettings(s)}
+              onOpenChat={openChat}
             />
           )}
           {main === 'settings' && section && <SettingsContent section={section} />}

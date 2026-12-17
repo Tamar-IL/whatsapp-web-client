@@ -12,6 +12,7 @@ import { aiRouter } from './ai';
 import { bulkRouter } from './bulk';
 import { profileRouter } from './profile';
 import { notesRouter } from './notes';
+import { uploadLinkApiRouter } from './uploadLink';
 
 export const apiRouter = Router();
 
@@ -32,5 +33,6 @@ apiRouter.use('/saved-replies', savedRepliesRouter);
 apiRouter.use('/ai', aiRouter);
 apiRouter.use('/bulk', bulkRouter);
 apiRouter.use('/profile', profileRouter);
+apiRouter.use('/upload-links', uploadLinkApiRouter);
 // Owner-only in-page notes (requireAuth above rejects everyone else).
 apiRouter.use('/notes', notesRouter);

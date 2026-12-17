@@ -69,6 +69,10 @@ const schema = z.object({
   // Max upload accepted into the server. Source videos are auto-compressed down
   // to fit WhatsApp's 16MB cap, so this is the cap on the ORIGINAL file the
   // operator picks (not what WhatsApp receives). Kept generous for phone clips.
+  // Largest file a customer may send through the upload link (default 500 MB).
+  UPLOAD_LINK_MAX_MB: z.coerce.number().int().positive().default(500),
+  // How long an upload link stays valid, in days.
+  UPLOAD_LINK_TTL_DAYS: z.coerce.number().int().positive().default(7),
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().default(200 * 1024 * 1024),
 
   // Language tag stamped on the quick-reply Content templates this app creates.

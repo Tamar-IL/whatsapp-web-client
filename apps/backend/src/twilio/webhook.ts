@@ -127,6 +127,8 @@ async function handleInbound(
     else if (mediaMime?.startsWith('video/')) type = 'video';
     else if (mediaMime?.startsWith('audio/')) type = 'audio';
     else type = 'document';
+    // A shared contact arrives as a vCard file; label it until it is read.
+    if (isVcard(mediaMime) && !body) body = '👤 Contact';
   } else if (!body) {
     // No text and no media: a location, an interactive reply, or a type we don't
     // model yet. These used to be dropped on the floor, which made real customer
@@ -403,6 +405,21 @@ async function persistInboundMedia(
     if (resolvedMime && resolvedMime !== mime) {
       await prisma.message.update({ where: { id: messageId }, data: { mediaMime: resolvedMime } });
     }
+
+    // Shared contact: show the name and number(s) as the message text, so it
+    // reads like WhatsApp's contact card instead of an anonymous file.
+    if (isVcard(resolvedMime)) {
+      const summary = vcardSummary(buf.toString('utf8'));
+      if (summary) {
+        const msg = await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, body: true } });
+        if (msg && (!msg.body || msg.body === '👤 Contact')) {
+          await withOutbox(async (tx, emit) => {
+            await tx.message.update({ where: { id: messageId }, data: { body: summary, mediaName: 'contact.vcf' } });
+            await emit({ kind: 'message.updated', conversationId: msg.conversationId, payload: { messageId, body: summary } });
+          });
+        }
+      }
+    }
     logger.info({ messageId, bytes: buf.length }, 'inbound media cached locally (Twilio URL kept as fallback)');
 
     // Transcribe audio and update the message body so it shows in the chat.
@@ -439,6 +456,42 @@ async function persistInboundMedia(
   } catch (err) {
     logger.error({ err, messageId }, 'inbound media persist failed (kept Twilio URL)');
   }
+}
+
+function isVcard(mime: string | undefined | null): boolean {
+  return Boolean(mime && /^text\/(x-)?vcard\b/i.test(mime));
+}
+
+/**
+ * "👤 Name\n+972…" from a vCard (one or more cards). Folded lines are joined
+ * and escapes undone; anything unreadable gives null and the file stays as is.
+ */
+export function vcardSummary(text: string): string | null {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const cards: Array<{ name: string; phones: string[] }> = [];
+  let cur: { name: string; phones: string[] } | null = null;
+  const unescape = (v: string) => v.replace(/\\([,;:\\])/g, '$1').replace(/\\n/gi, ' ').trim();
+  for (const line of lines) {
+    const i = line.indexOf(':');
+    if (i < 0) continue;
+    const key = line.slice(0, i).toUpperCase();
+    const value = line.slice(i + 1);
+    if (key === 'BEGIN' && value.toUpperCase() === 'VCARD') cur = { name: '', phones: [] };
+    else if (key === 'END' && cur) {
+      cards.push(cur);
+      cur = null;
+    } else if (cur && (key === 'FN' || key.startsWith('FN;'))) cur.name = unescape(value);
+    else if (cur && !cur.name && (key === 'N' || key.startsWith('N;'))) {
+      cur.name = unescape(value.split(';').slice(0, 2).reverse().join(' '));
+    } else if (cur && (key === 'TEL' || key.startsWith('TEL;') || /^ITEM\d+\.TEL/.test(key))) {
+      const phone = unescape(value).replace(/^tel:/i, '');
+      if (phone) cur.phones.push(phone);
+    }
+  }
+  const out = cards
+    .filter((c) => c.name || c.phones.length)
+    .map((c) => [`👤 ${c.name || 'Contact'}`, ...c.phones].join('\n'));
+  return out.length ? out.join('\n\n') : null;
 }
 
 // ===== Status callbacks (outbound delivery/read) =====

@@ -31,6 +31,18 @@ function storageDir(): string {
   return path.join(os.tmpdir(), 'wweb-media');
 }
 
+/** Folder the media files live in (created on demand). */
+export async function ensureMediaDir(): Promise<string> {
+  const dir = storageDir();
+  await fs.mkdir(dir, { recursive: true });
+  return dir;
+}
+
+/** Absolute path of a stored media file (for streaming large files). */
+export function mediaFilePath(messageId: string): string {
+  return filePath(messageId);
+}
+
 function filePath(messageId: string): string {
   // messageId is a cuid (no path separators) — safe to use directly.
   return path.join(storageDir(), messageId);

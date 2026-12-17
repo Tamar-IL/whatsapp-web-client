@@ -11,6 +11,7 @@ import { issueCsrfCookie, requireCsrf } from './auth/csrf';
 import { twilioWebhookRouter } from './twilio/webhook';
 import { apiRouter } from './api';
 import { publicMediaRouter } from './api/publicMedia';
+import { publicUploadRouter } from './api/uploadLink';
 import { ApiError } from './lib/errors';
 
 /**
@@ -58,6 +59,10 @@ export function createApp(): Express {
   // 4b. Public token-protected media (Twilio fetches outbound media here).
   //     No session/CSRF — access is gated by the signed token in the path.
   app.use('/public/media', publicMediaRouter);
+
+  // 4c. Customer upload links for files too big for WhatsApp (own multipart
+  //     parser; the signed token in the path is the only access check).
+  app.use('/u', publicUploadRouter);
 
   // 5. Health endpoints
   app.get('/healthz', (_req, res) => res.json({ ok: true }));

@@ -5,8 +5,10 @@ import { prisma } from '../db/prisma';
 import { env } from '../config/env';
 import { ApiError } from '../lib/errors';
 import { logger } from '../config/logger';
-import { mediaExists, readMedia } from '../lib/mediaStore';
+import fs from 'node:fs/promises';
+import { mediaExists, mediaFilePath, readMedia, signMediaToken } from '../lib/mediaStore';
 import { sendMail } from '../lib/mailer';
+import { mediaPublicBaseUrl } from '../lib/deliverMedia';
 
 export const mediaRouter = Router();
 
@@ -87,6 +89,19 @@ mediaRouter.get(
     });
     if (!msg?.mediaUrl) throw new ApiError(404, 'NOT_FOUND', 'No media for this message.');
 
+    // Our own copy: stream it from disk (large uploads must not be loaded into
+    // memory; sendFile also answers Range requests, so long videos can seek).
+    if (await mediaExists(id)) {
+      const contentType = msg.mediaMime || 'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      if (req.query.download) {
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filenameFor(msg, id, contentType))}"`);
+      }
+      res.sendFile(mediaFilePath(id));
+      return;
+    }
+
     const { buf, contentType } = await loadMediaBytes(id, msg.mediaUrl, msg.mediaMime);
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -101,6 +116,9 @@ mediaRouter.get(
 const emailMediaSchema = z.object({
   note: z.string().max(500).optional(),
 });
+
+/** Larger files are emailed as a download link instead of an attachment. */
+const EMAIL_ATTACH_MAX = 20 * 1024 * 1024;
 
 /** Keep the subject readable in an inbox list. */
 const SUBJECT_NOTE_MAX = 60;
@@ -141,6 +159,41 @@ mediaRouter.post(
       },
     });
     if (!msg?.mediaUrl) throw new ApiError(404, 'NOT_FOUND', 'No media for this message.');
+
+    // Too big for an email attachment (most mail servers stop at ~20-25 MB):
+    // mail a download link instead, valid for 7 days.
+    if (await mediaExists(id)) {
+      const { size } = await fs.stat(mediaFilePath(id));
+      if (size > EMAIL_ATTACH_MAX) {
+        const contentType = msg.mediaMime || 'application/octet-stream';
+        const filename = filenameFor(msg, id, contentType);
+        const contact = msg.conversation?.contact;
+        const who = contact?.displayName || contact?.profileName || contact?.phoneNumber || 'Unknown';
+        const link = `${mediaPublicBaseUrl()}/public/media/${signMediaToken(id, 7 * 86_400_000)}`;
+        const mb = (size / 1024 / 1024).toFixed(1);
+        try {
+          await sendMail({
+            to: env.MEDIA_EMAIL_TO,
+            subject: `WhatsApp ${msg.type} from ${who}${note ? ` — ${note.slice(0, SUBJECT_NOTE_MAX)}` : ''} (${mb} MB, link)`,
+            text: [
+              ...(note ? [`Note: ${note}`, ''] : []),
+              `The file is ${mb} MB — too large to attach, so here is a download link (valid for 7 days):`,
+              '',
+              link,
+              '',
+              `From: ${who}${contact?.phoneNumber ? ` (${contact.phoneNumber})` : ''}`,
+              `File: ${filename} (${contentType})`,
+            ].join('\n'),
+          });
+        } catch (err) {
+          if (err instanceof ApiError) throw err;
+          logger.error({ err, id }, 'media link email send failed');
+          throw new ApiError(502, 'EMAIL_SEND_FAILED', `Could not send the email: ${(err as Error)?.message ?? 'unknown error'}`);
+        }
+        res.json({ ok: true, to: env.MEDIA_EMAIL_TO, asLink: true });
+        return;
+      }
+    }
 
     const { buf, contentType } = await loadMediaBytes(id, msg.mediaUrl, msg.mediaMime);
     const filename = filenameFor(msg, id, contentType);

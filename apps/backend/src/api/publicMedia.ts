@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler';
 import { prisma } from '../db/prisma';
 import { ApiError } from '../lib/errors';
-import { mediaExists, readMedia, verifyMediaToken } from '../lib/mediaStore';
+import { mediaExists, mediaFilePath, readMedia, verifyMediaToken } from '../lib/mediaStore';
 
 /**
  * Public, token-protected media endpoint for OUTBOUND files.
@@ -36,9 +36,8 @@ publicMediaRouter.get(
     if (!msg) throw new ApiError(404, 'NOT_FOUND', 'Message not found.');
     if (!(await mediaExists(messageId))) throw new ApiError(404, 'GONE', 'Media no longer available.');
 
-    const buf = await readMedia(messageId);
     res.setHeader('Content-Type', msg.mediaMime || 'application/octet-stream');
-    res.setHeader('Content-Length', String(buf.length));
-    res.send(buf);
+    if (msg.mediaName) res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(msg.mediaName)}"`);
+    res.sendFile(mediaFilePath(messageId));
   }),
 );

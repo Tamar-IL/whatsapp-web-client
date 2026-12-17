@@ -184,7 +184,15 @@ nothing is deleted.
   open chat and use every enabled action.
 - **WhatsApp profile** — name, photo, about, description, address, category,
   email and website through Twilio's Senders API.
-- **Contacts** — CSV import / export.
+- **Contacts** — CSV import / export. A contact a customer shares shows as a
+  contact card (name, number, Copy, Message) instead of a .vcf file.
+- **Upload link for big files** — WhatsApp through Twilio stops at 16 MB per
+  file, and larger files never reach the server. Chat menu → *Send upload
+  link* puts a personal link in the message box; the customer uploads there
+  (up to `UPLOAD_LINK_MAX_MB`, default 500), the file appears in their chat,
+  and the page sends them back to WhatsApp. Links last `UPLOAD_LINK_TTL_DAYS`
+  (default 7). Files over 20 MB are emailed as a 7-day download link instead
+  of an attachment.
 
 Reactions are shown when customers send them but cannot be sent: Twilio has no
 API for it.

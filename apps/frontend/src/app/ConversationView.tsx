@@ -40,6 +40,8 @@ import {
   StarOff,
   Tag,
   X,
+  UserRound,
+  FileUp,
 } from 'lucide-react';
 import { AiChatPanel } from './AiChatPanel';
 import { RingtonePicker, type SettingsSection } from './SettingsModal';
@@ -221,8 +223,11 @@ export function ConversationView({
   onJumped,
   onLeave,
   onOpenSettings,
+  onOpenChat,
 }: {
   conversationId: string | null;
+  /** Open another chat (e.g. from a shared contact card). */
+  onOpenChat?: (id: string) => void;
   /** A message to scroll to once loaded (from Starred). */
   jumpTo?: string | null;
   onJumped?: () => void;
@@ -619,6 +624,23 @@ export function ConversationView({
     }
   }
 
+  /** Put a personal upload link in the message box, ready to send. */
+  async function insertUploadLink() {
+    if (!conversationId) return;
+    try {
+      const r = await api<{ url: string; maxMb: number; days: number }>('/api/upload-links', {
+        method: 'POST',
+        body: { conversationId },
+      });
+      setInject({
+        text: `הקובץ גדול מדי לוואטסאפ? אפשר לשלוח אותו כאן (עד ${r.maxMb}MB):\n${r.url}`,
+        nonce: Date.now(),
+      });
+    } catch (e) {
+      toast((e as Error).message || 'Could not create the link.', 'error');
+    }
+  }
+
   async function patchConv(body: Record<string, unknown>, msg?: string) {
     if (!conversationId) return;
     try {
@@ -777,6 +799,7 @@ export function ConversationView({
               }
               items={[
                 { label: 'Contact info', icon: <Info size={16} />, onClick: () => setShowInfo(true) },
+                { label: 'Send upload link (big files)', icon: <FileUp size={16} />, onClick: () => void insertUploadLink() },
                 { label: 'AI agent', icon: <Headset size={16} />, hidden: !features.aiAgent, onClick: () => setDrawer('ai') },
                 { label: 'Notification sound', icon: <BellRing size={16} />, onClick: () => setShowRing(true) },
                 {
@@ -855,6 +878,7 @@ export function ConversationView({
                     onRemoveLabel={(id) => void removeMessageLabel(m, id)}
                     onRetry={() => void retry(m)}
                     onCopy={() => void copyText(m.body ?? '').then((ok) => toast(ok ? 'Copied' : 'Could not copy', ok ? 'ok' : 'error'))}
+                    onOpenChat={onOpenChat}
                   />
                 </Fragment>
               );
@@ -1132,8 +1156,10 @@ function Bubble({
   onRemoveLabel,
   onRetry,
   onCopy,
+  onOpenChat,
 }: {
   message: ChatMessage;
+  onOpenChat?: (id: string) => void;
   reactions?: MessageReaction[];
   onOpenImage: (url: string) => void;
   onReply: (m: ChatMessage) => void;
@@ -1246,10 +1272,12 @@ function Bubble({
             ))}
           </div>
         )}
-        {message.hasMedia && message.mediaUrl && (
-          <MediaContent message={message} onOpenImage={onOpenImage} />
+        {isContactCard(message) ? (
+          <ContactCards body={message.body ?? ''} onOpenChat={onOpenChat} />
+        ) : (
+          message.hasMedia && message.mediaUrl && <MediaContent message={message} onOpenImage={onOpenImage} />
         )}
-        {message.body && <div dir="auto" className="whitespace-pre-wrap break-words pr-4">
+        {message.body && !isContactCard(message) && <div dir="auto" className="whitespace-pre-wrap break-words pr-4">
             {searchTerm ? <Highlight text={message.body} term={searchTerm} /> : <RichText text={message.body} />}
           </div>}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-ink-muted">
@@ -1354,6 +1382,64 @@ function ReplyButton({ onClick }: { onClick: () => void }) {
         <path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z" />
       </svg>
     </button>
+  );
+}
+
+/** A shared WhatsApp contact (a vCard file the server already read into the text). */
+function isContactCard(m: ChatMessage): boolean {
+  return /^text\/(x-)?vcard/i.test(m.mediaMime ?? '') && (m.body ?? '').startsWith('👤');
+}
+
+function ContactCards({ body, onOpenChat }: { body: string; onOpenChat?: (id: string) => void }) {
+  const { toast } = useAppData();
+  const cards = body
+    .split(/\n\s*\n/)
+    .map((block) => {
+      const [first = '', ...phones] = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      return { name: first.replace(/^👤\s*/, '') || 'Contact', phones };
+    })
+    .filter((c) => c.name || c.phones.length);
+
+  async function openChat(phone: string, name: string) {
+    try {
+      const r = await api<{ conversation: { id: string } }>('/api/conversations', {
+        method: 'POST',
+        body: { phoneNumber: phone.replace(/[^\d+]/g, ''), displayName: name },
+      });
+      onOpenChat?.(r.conversation.id);
+    } catch (e) {
+      toast((e as Error).message || 'Could not open the chat.', 'error');
+    }
+  }
+
+  return (
+    <div className="mb-1 flex min-w-[14rem] flex-col gap-1.5">
+      {cards.map((c, i) => (
+        <div key={i} className="rounded-lg bg-black/[0.04] px-3 py-2">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#dfe5e7] text-[#8696a0]">
+              <UserRound size={20} />
+            </span>
+            <span dir="auto" className="min-w-0 flex-1 truncate font-medium text-ink">{c.name}</span>
+          </div>
+          {c.phones.map((p) => (
+            <div key={p} className="mt-1.5 flex items-center gap-2 border-t border-black/[0.06] pt-1.5 text-xs">
+              <span dir="ltr" className="flex-1 text-ink-muted">{p}</span>
+              <button
+                type="button"
+                onClick={() => void copyText(p).then((ok) => toast(ok ? 'Number copied' : 'Could not copy', ok ? 'ok' : 'error'))}
+                className="font-medium text-brand-link hover:underline"
+              >
+                Copy
+              </button>
+              <button type="button" onClick={() => void openChat(p, c.name)} className="font-medium text-brand-link hover:underline">
+                Message
+              </button>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
