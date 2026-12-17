@@ -15,6 +15,7 @@
  */
 import {
   type ChangeEvent,
+  type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
   useEffect,
@@ -113,6 +114,53 @@ export function InputBar({
   const [slashIdx, setSlashIdx] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** A file is being dragged over the chat → show the drop overlay. */
+  const [dragging, setDragging] = useState(false);
+  const stageRef = useRef<(f: File) => void>(() => undefined);
+
+  // Drop a file anywhere on the open chat (messages or the input) to attach it.
+  useEffect(() => {
+    const zone = formRef.current?.parentElement;
+    if (!zone) return;
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth += 1;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (file) stageRef.current(file);
+    };
+    zone.addEventListener('dragenter', onEnter);
+    zone.addEventListener('dragover', onOver);
+    zone.addEventListener('dragleave', onLeave);
+    zone.addEventListener('drop', onDrop);
+    return () => {
+      zone.removeEventListener('dragenter', onEnter);
+      zone.removeEventListener('dragover', onOver);
+      zone.removeEventListener('dragleave', onLeave);
+      zone.removeEventListener('drop', onDrop);
+    };
+    // The form only exists while the 24h window is open.
+  }, [windowOpen]);
 
   useEffect(() => {
     if (!inject) return;
@@ -247,7 +295,11 @@ export function InputBar({
   function onPickFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) stageFile(file);
+  }
+
+  function stageFile(file: File) {
+    if (stagedPreview) URL.revokeObjectURL(stagedPreview);
 
     const mime = file.type || '';
     // WhatsApp doesn't support SVG images.
@@ -278,6 +330,16 @@ export function InputBar({
     setError(null);
     setStaged(file);
     setStagedPreview(isImage ? URL.createObjectURL(file) : null);
+  }
+
+  stageRef.current = stageFile;
+
+  /** Paste an image / file from the clipboard into the message box. */
+  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const file = Array.from(e.clipboardData.files ?? [])[0];
+    if (!file) return;
+    e.preventDefault();
+    stageFile(file);
   }
 
   function clearStaged() {
@@ -624,7 +686,15 @@ export function InputBar({
   const canSend = !sending && (Boolean(staged) || text.trim().length > 0);
 
   return (
-    <form data-note-anchor="message-input" onSubmit={send} className="relative bg-[#f0f2f5] px-4 py-3">
+    <form ref={formRef} data-note-anchor="message-input" onSubmit={send} className="relative bg-[#f0f2f5] px-4 py-3">
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-brand-primary/10">
+          <div className="rounded-2xl border-2 border-dashed border-brand-primary bg-white/95 px-8 py-6 text-center shadow-lg">
+            <div className="text-base font-semibold text-brand-primary">Drop the file to attach it</div>
+            <div className="mt-1 text-xs text-ink-muted">Photo, video, audio, PDF or Office document</div>
+          </div>
+        </div>
+      )}
       {error && <div className="mb-2 text-center text-sm text-red-600">{error}</div>}
 
       {/* Schedule-send popover */}
@@ -1011,6 +1081,7 @@ export function InputBar({
             value={text}
             onChange={(e) => onChangeText(e.target.value)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             onSelect={(e) => {
               const t = e.currentTarget;
               setSelection(t.selectionEnd > t.selectionStart);

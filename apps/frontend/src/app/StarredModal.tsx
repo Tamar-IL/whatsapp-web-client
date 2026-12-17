@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import { formatWhen } from './ui';
+import { useAppData } from './AppData';
 
 interface StarredItem {
   id: string;
@@ -29,6 +30,7 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
   const [error, setError] = useState<string | null>(null);
   /** Groups the user folded closed (all open by default). */
   const [closed, setClosed] = useState<Set<string>>(new Set());
+  const { recordUndo, toast } = useAppData();
 
   useEffect(() => {
     api<{ starred: StarredItem[] }>('/api/messages/starred')
@@ -49,8 +51,30 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
   }, [items]);
 
   async function unstar(id: string) {
+    const item = items?.find((x) => x.id === id);
+    const at = items?.findIndex((x) => x.id === id) ?? -1;
+    const setStar = (on: boolean) => api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: on } });
     setItems((p) => p?.filter((x) => x.id !== id) ?? null);
-    await api(`/api/messages/${id}`, { method: 'PATCH', body: { isStarred: false } }).catch(() => undefined);
+    try {
+      await setStar(false);
+    } catch (e) {
+      toast((e as Error).message || 'Could not unstar.', 'error');
+      return;
+    }
+    recordUndo(
+      {
+        label: 'unstar message',
+        undo: async () => {
+          await setStar(true);
+          if (item) setItems((p) => (p && !p.some((x) => x.id === id) ? [...p.slice(0, Math.max(0, at)), item, ...p.slice(Math.max(0, at))] : p));
+        },
+        redo: async () => {
+          await setStar(false);
+          setItems((p) => p?.filter((x) => x.id !== id) ?? null);
+        },
+      },
+      'Message unstarred',
+    );
   }
 
   function toggle(id: string) {
@@ -63,7 +87,7 @@ export function StarredList({ onOpen }: { onOpen: (conversationId: string, messa
   }
 
   return (
-    <div className="scroll-thin min-h-0 flex-1 overflow-y-auto bg-white">
+    <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
       {error && <div className="p-4 text-sm text-red-700">{error}</div>}
       {!items && !error && <div className="p-6 text-center text-sm text-ink-muted">Loading…</div>}
       {items && items.length === 0 && (

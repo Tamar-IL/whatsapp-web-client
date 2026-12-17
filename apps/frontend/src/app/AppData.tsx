@@ -82,6 +82,13 @@ export interface SavedReply {
   body: string;
 }
 
+/** One step that Ctrl+Z can take back and Ctrl+Y / Ctrl+Shift+Z can do again. */
+export interface UndoEntry {
+  label: string;
+  undo: () => Promise<unknown> | void;
+  redo: () => Promise<unknown> | void;
+}
+
 export interface Toast {
   id: number;
   text: string;
@@ -108,6 +115,10 @@ interface AppDataState {
   /** Per-chat ringtones as last seen in the chat list (null = default). */
   registerRingtones: (items: Array<{ id: string; ringtone: string | null }>) => void;
   ringtoneFor: (conversationId: string | null | undefined) => string;
+  /** Remember an action so it can be undone (Ctrl+Z) and redone (Ctrl+Y). Shows a toast with Undo. */
+  recordUndo: (entry: UndoEntry, message?: string) => void;
+  undo: () => void;
+  redo: () => void;
 }
 
 /** Until settings load, everything shows (same as the server defaults). */
@@ -184,6 +195,60 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return r.settings;
   }, []);
 
+  // ----- Undo / redo -----
+  const undoStack = useRef<UndoEntry[]>([]);
+  const redoStack = useRef<UndoEntry[]>([]);
+  const undoBusy = useRef(false);
+
+  const runStep = useCallback(async (from: UndoEntry[], to: UndoEntry[], kind: 'undo' | 'redo') => {
+    if (undoBusy.current) return;
+    const entry = from.pop();
+    if (!entry) {
+      toastRef.current?.(kind === 'undo' ? 'Nothing to undo' : 'Nothing to redo', 'info');
+      return;
+    }
+    undoBusy.current = true;
+    try {
+      await (kind === 'undo' ? entry.undo() : entry.redo());
+      to.push(entry);
+      toastRef.current?.(`${kind === 'undo' ? 'Undone' : 'Redone'}: ${entry.label}`, 'ok');
+    } catch (e) {
+      toastRef.current?.((e as Error).message || `Could not ${kind}.`, 'error');
+    } finally {
+      undoBusy.current = false;
+    }
+  }, []);
+  const undo = useCallback(() => void runStep(undoStack.current, redoStack.current, 'undo'), [runStep]);
+  const redo = useCallback(() => void runStep(redoStack.current, undoStack.current, 'redo'), [runStep]);
+  const recordUndo = useCallback(
+    (entry: UndoEntry, message?: string) => {
+      undoStack.current.push(entry);
+      if (undoStack.current.length > 50) undoStack.current.shift();
+      redoStack.current = [];
+      toastRef.current?.(message ?? entry.label, 'ok', { label: 'Undo (Ctrl+Z)', onClick: undo });
+    },
+    [undo],
+  );
+
+  // Ctrl+Z / Ctrl+Y anywhere except while typing (there the browser's own text undo wins).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback(
     (text: string, tone: Toast['tone'] = 'info', action?: Toast['action']) => {
@@ -193,6 +258,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     },
     [dismissToast],
   );
+  const toastRef = useRef<typeof toast | null>(null);
+  toastRef.current = toast;
 
   useEffect(() => {
     if (settings?.ai.hasApiKey) reloadModels();
@@ -256,8 +323,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       reloadModels,
       registerRingtones,
       ringtoneFor,
+      recordUndo,
+      undo,
+      redo,
     }),
-    [settings, aiModels, accountModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast, reloadModels, registerRingtones, ringtoneFor],
+    [settings, aiModels, accountModels, labels, savedReplies, reloadSettings, reloadLabels, reloadSavedReplies, saveSettings, toasts, toast, dismissToast, reloadModels, registerRingtones, ringtoneFor, recordUndo, undo, redo],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

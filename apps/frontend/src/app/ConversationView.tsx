@@ -259,7 +259,7 @@ export function ConversationView({
   const [inject, setInject] = useState<{ text: string; nonce: number } | null>(null);
   const [, setTick] = useState(0);
   const { socket } = useRealtime();
-  const { features, toast } = useAppData();
+  const { features, toast, recordUndo } = useAppData();
   const bottomRef = useRef<HTMLDivElement>(null);
   const skipAutoScroll = useRef(false);
   const messagesRef = useRef<ChatMessage[]>([]);
@@ -548,23 +548,46 @@ export function ConversationView({
     setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
   }, []);
 
+  const setLocal = (id: string, patch: Partial<ChatMessage>) =>
+    setMessages((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  async function sendFlag(id: string, body: { isPinned?: boolean; isStarred?: boolean }) {
+    setLocal(id, body);
+    await api(`/api/messages/${id}`, { method: 'PATCH', body });
+    if (body.isPinned !== undefined) loadPinned();
+  }
+
   async function flagMessage(m: ChatMessage, body: { isPinned?: boolean; isStarred?: boolean }) {
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...body } : x)));
+    const reverse: { isPinned?: boolean; isStarred?: boolean } = {};
+    if (body.isPinned !== undefined) reverse.isPinned = !body.isPinned;
+    if (body.isStarred !== undefined) reverse.isStarred = !body.isStarred;
     try {
-      await api(`/api/messages/${m.id}`, { method: 'PATCH', body });
-      if (body.isPinned !== undefined) loadPinned();
+      await sendFlag(m.id, body);
+      const what =
+        body.isStarred !== undefined ? (body.isStarred ? 'Message starred' : 'Message unstarred') : body.isPinned ? 'Message pinned' : 'Message unpinned';
+      recordUndo({ label: what, undo: () => sendFlag(m.id, reverse), redo: () => sendFlag(m.id, body) });
     } catch (e) {
       toast((e as Error).message || 'Could not update the message.', 'error');
     }
   }
 
+  async function sendMessageLabels(id: string, labels: NonNullable<ChatMessage['labels']>) {
+    setLocal(id, { labels });
+    await api(`/api/messages/${id}/labels`, { method: 'PUT', body: { labelIds: labels.map((l) => l.id) } });
+  }
+
   async function removeMessageLabel(m: ChatMessage, labelId: string) {
-    const rest = (m.labels ?? []).filter((l) => l.id !== labelId);
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: rest } : x)));
+    const before = m.labels ?? [];
+    const rest = before.filter((l) => l.id !== labelId);
+    const name = before.find((l) => l.id === labelId)?.name ?? 'label';
     try {
-      await api(`/api/messages/${m.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+      await sendMessageLabels(m.id, rest);
+      recordUndo(
+        { label: `remove label “${name}”`, undo: () => sendMessageLabels(m.id, before), redo: () => sendMessageLabels(m.id, rest) },
+        `Label “${name}” removed`,
+      );
     } catch (e) {
-      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, labels: m.labels } : x)));
+      setLocal(m.id, { labels: m.labels });
       toast((e as Error).message || 'Could not remove the label.', 'error');
     }
   }

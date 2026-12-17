@@ -179,7 +179,7 @@ export function AiChatPanel({
                 <Headset size={22} strokeWidth={1.8} />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[15px] text-ink">{cfg.enabled ? 'On in this chat' : 'Off in this chat'}</div>
+                <div className="text-[14px] text-ink">{cfg.enabled ? 'On in this chat' : 'Off in this chat'}</div>
                 <div className="text-xs text-ink-muted">
                   {cfg.enabled ? (blocked ? `Not answering now — ${blocked}` : `Active · ${sentToday} AI repl${sentToday === 1 ? 'y' : 'ies'} today`) : 'You answer this chat yourself.'}
                 </div>

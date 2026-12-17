@@ -1,0 +1,80 @@
+# Auto-deploy to the private server (Hetzner) on every push to main.
+#
+# 1. "build" checks that both apps still compile, so a broken commit never
+#    reaches the server.
+# 2. "deploy" connects to the server over SSH and runs the same steps as the
+#    manual deploy in docs/04-deploy-hetzner.md:
+#      git pull  →  docker compose up -d --build  →  wait for /healthz
+#
+# Repository secrets to add (GitHub → Settings → Secrets and variables → Actions):
+#   SERVER_HOST      server IP or host name, e.g. 203.0.113.10
+#   SERVER_USER      SSH user, e.g. root
+#   SERVER_SSH_KEY   private SSH key whose public half is in the server's
+#                    ~/.ssh/authorized_keys (the whole key, BEGIN…END lines included)
+#   SERVER_PORT      optional, SSH port (default 22)
+#   APP_DIR          optional, folder of the checkout on the server
+#                    (default: ~/whatsapp-web-client)
+#
+# You can also run it by hand: Actions → Deploy to server → Run workflow.
+
+name: Deploy to server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at once; a newer push waits for the running one.
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm --workspace apps/backend run prisma:generate
+      - run: npm run build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.APP_DIR }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT || 22 }}
+          envs: APP_DIR
+          command_timeout: 30m
+          script: |
+            set -euo pipefail
+            cd "${APP_DIR:-$HOME/whatsapp-web-client}"
+            git fetch origin main
+            git checkout main
+            git pull --ff-only origin main
+            echo "Deploying $(git log -1 --format='%h %s')"
+            docker compose up -d --build
+            docker image prune -f >/dev/null
+
+            # Wait until the app answers its health check (migrations run on start).
+            for i in $(seq 1 30); do
+              if docker compose exec -T app wget -qO- http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+                echo "App is healthy."
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "App did not become healthy in time. Last log lines:"
+            docker compose logs --tail=80 app
+            exit 1

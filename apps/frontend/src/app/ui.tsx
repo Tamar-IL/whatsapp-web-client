@@ -52,7 +52,7 @@ export function Modal({
         <div className="flex h-[60px] shrink-0 items-center gap-2 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
           {onBack && <BackButton onClick={onBack} title={backLabel} />}
           <div className="min-w-0">
-            <h2 className="truncate text-[17px] font-medium text-ink">{title}</h2>
+            <h2 className="truncate text-[16px] font-medium text-ink">{title}</h2>
             {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
           </div>
         </div>
@@ -554,7 +554,7 @@ export function Collapsible({
         aria-expanded={open}
       >
         {icon && <span className="text-ink-muted">{icon}</span>}
-        <span className="flex-1 text-[15px] text-ink">{title}</span>
+        <span className="flex-1 text-[14px] text-ink">{title}</span>
         {right}
         <ChevronDown size={18} className={'text-ink-muted transition-transform ' + (open ? 'rotate-180' : '')} />
       </button>
@@ -614,6 +614,7 @@ export function Select<T extends string>({
   placeholder,
   ariaLabel,
   compact,
+  bare,
 }: {
   value: T;
   onChange: (v: T) => void;
@@ -624,6 +625,8 @@ export function Select<T extends string>({
   ariaLabel?: string;
   /** Smaller, for tight toolbars. */
   compact?: boolean;
+  /** No border and no background until hovered — reads as plain text. */
+  bare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -725,10 +728,15 @@ export function Select<T extends string>({
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKeyDown}
         className={
-          'flex w-full items-center gap-2 border bg-white text-left text-ink transition ' +
+          'flex w-full items-center gap-2 text-left text-ink transition ' +
+          (bare ? 'border-0 bg-transparent hover:bg-black/[0.04] ' : 'border bg-white ') +
           (compact ? 'rounded-md py-1 pl-2 pr-1.5 text-xs ' : 'rounded-lg py-2 pl-3 pr-2.5 text-sm ') +
           'focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ' +
-          (open ? 'border-brand-primary ring-2 ring-brand-primary/15 ' : 'border-gray-300 hover:border-gray-400 focus:border-brand-primary ') +
+          (bare
+            ? ''
+            : open
+              ? 'border-brand-primary ring-2 ring-brand-primary/15 '
+              : 'border-gray-300 hover:border-gray-400 focus:border-brand-primary ') +
           className
         }
       >
@@ -804,7 +812,7 @@ export class ErrorBoundary extends Component<
     return (
       <div className="flex h-full items-center justify-center bg-[#f0f2f5] p-6">
         <div className="max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm">
-          <div className="mb-1 text-[15px] font-medium text-ink">{this.props.label ?? 'This part of the page hit a problem.'}</div>
+          <div className="mb-1 text-[14px] font-medium text-ink">{this.props.label ?? 'This part of the page hit a problem.'}</div>
           <div className="mb-4 break-words text-xs text-ink-muted">{this.state.error.message}</div>
           <PrimaryButton onClick={() => this.setState({ error: null })}>Try again</PrimaryButton>
         </div>

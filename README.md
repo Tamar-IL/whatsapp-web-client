@@ -115,6 +115,13 @@ git pull
 docker compose up -d --build
 ```
 
+**Auto-deploy:** `.github/workflows/deploy-server.yml` does exactly this on
+every push to `main` (after checking that the build passes) and waits for the
+app's health check. It needs the repository secrets `SERVER_HOST`,
+`SERVER_USER`, `SERVER_SSH_KEY` (and optionally `SERVER_PORT`, `APP_DIR`);
+see the top of the workflow file. It can also be run by hand from the Actions
+tab.
+
 Database migrations run automatically when the app starts. See
 **`docs/04-deploy-hetzner.md`** for the full guide (first-time setup, `.env`,
 domain + HTTPS, email, backups, troubleshooting).

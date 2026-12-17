@@ -167,7 +167,7 @@ function Layout() {
             <span className={'h-full w-0.5 transition ' + (dragging ? 'bg-brand-link' : 'bg-transparent group-hover:bg-brand-link/50')} />
           </div>
           <header className="flex h-[52px] shrink-0 items-center gap-3 bg-brand-primary px-4 text-white">
-            <span className="flex-1 truncate text-[15px] font-medium">
+            <span className="flex-1 truncate text-[14px] font-medium">
               {side === 'settings' ? 'Settings' : side === 'starred' ? 'Starred messages' : 'Chats'}
             </span>
             {side === 'chats' && <span className="truncate text-xs text-white/75">{user?.email}</span>}

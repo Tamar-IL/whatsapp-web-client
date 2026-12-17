@@ -114,7 +114,7 @@ export function SettingsNav({ active, onPick }: { active: SettingsSection | null
                 >
                   <span className="text-ink-muted">{it.icon}</span>
                   <span className="min-w-0 flex-1 border-b border-black/[0.04] pb-0.5">
-                    <span className="block text-[15px] text-ink">{it.label}</span>
+                    <span className="block text-[14px] text-ink">{it.label}</span>
                     <span className="block truncate text-xs text-ink-muted">{it.hint}</span>
                   </span>
                 </button>
@@ -134,7 +134,7 @@ export function SettingsContent({ section }: { section: SettingsSection }) {
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-[60px] shrink-0 items-center gap-3 border-b border-black/[0.06] bg-[#f0f2f5] px-6">
         <span className="text-ink-muted">{item.icon}</span>
-        <h2 className="text-[17px] font-medium text-ink">{item.label}</h2>
+        <h2 className="text-[16px] font-medium text-ink">{item.label}</h2>
       </div>
       <div className="scroll-thin flex-1 overflow-y-auto">
         <div className="mx-auto max-w-2xl px-6 py-6">
@@ -167,9 +167,10 @@ function SectionTitle({ children }: { children: ReactNode }) {
 /** Save-on-change helper for a settings section. */
 function useSave() {
   const { saveSettings, toast } = useAppData();
-  return async (patch: unknown) => {
+  return async (patch: unknown, okMessage?: string) => {
     try {
       await saveSettings(patch);
+      if (okMessage) toast(okMessage, 'ok');
     } catch (e) {
       toast((e as Error).message || 'Could not save.', 'error');
     }
@@ -346,7 +347,8 @@ function HoursTab() {
         })}
       </div>
       <div className="mt-4 flex justify-end">
-        <PrimaryButton onClick={() => void save({ businessHours: bh })} disabled={!dirty}>
+        {!dirty && <span className="mr-3 self-center text-xs text-ink-muted">All changes saved</span>}
+        <PrimaryButton onClick={() => void save({ businessHours: bh }, 'Business hours saved')} disabled={!dirty}>
           Save hours
         </PrimaryButton>
       </div>
@@ -386,7 +388,7 @@ function AwayTab() {
         <input type="number" min={0} value={a.cooldownHours} onChange={(e) => setA({ ...a, cooldownHours: Number(e.target.value) })} className={inputCls + ' w-32'} />
       </Field>
       <div className="flex justify-end">
-        <PrimaryButton onClick={() => void save({ away: { text: a.text, when: a.when, cooldownHours: a.cooldownHours } })} disabled={!dirty}>
+        <PrimaryButton onClick={() => void save({ away: { text: a.text, when: a.when, cooldownHours: a.cooldownHours } }, 'Away message saved')} disabled={!dirty}>
           Save
         </PrimaryButton>
       </div>
@@ -721,7 +723,30 @@ function LabelRow({
 // ===== Saved replies =====
 
 function RepliesTab() {
-  const { savedReplies, reloadSavedReplies } = useAppData();
+  const { savedReplies, reloadSavedReplies, recordUndo, toast } = useAppData();
+
+  async function removeReply(r: { id: string; shortcut: string; body: string }) {
+    let id = r.id;
+    const del = () => api(`/api/saved-replies/${id}`, { method: 'DELETE' }).then(reloadSavedReplies);
+    try {
+      await del();
+    } catch (e) {
+      toast((e as Error).message || 'Could not delete.', 'error');
+      return;
+    }
+    recordUndo(
+      {
+        label: `delete /${r.shortcut}`,
+        undo: async () => {
+          const res = await api<{ reply: { id: string } }>('/api/saved-replies', { method: 'POST', body: { shortcut: r.shortcut, body: r.body } });
+          id = res.reply.id;
+          await reloadSavedReplies();
+        },
+        redo: del,
+      },
+      `Saved reply /${r.shortcut} deleted`,
+    );
+  }
   const [editing, setEditing] = useState<{ id?: string; shortcut: string; body: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -777,7 +802,7 @@ function RepliesTab() {
             <GhostButton small onClick={() => setEditing({ id: r.id, shortcut: r.shortcut, body: r.body })}>
               Edit
             </GhostButton>
-            <GhostButton small danger onClick={() => confirm(`Delete /${r.shortcut}?`) && void api(`/api/saved-replies/${r.id}`, { method: 'DELETE' }).then(reloadSavedReplies)}>
+            <GhostButton small danger onClick={() => void removeReply(r)}>
               Delete
             </GhostButton>
           </li>

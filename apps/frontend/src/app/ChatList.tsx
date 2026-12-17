@@ -124,7 +124,7 @@ export function ChatList({
   const [labelsFor, setLabelsFor] = useState<ConversationListItem | null>(null);
   const [countryCode, setCountryCode] = useState('972');
   const { socket } = useRealtime();
-  const { features, labels, toast, registerRingtones } = useAppData();
+  const { features, labels, toast, registerRingtones, recordUndo } = useAppData();
 
   useEffect(() => {
     api<{ config?: { defaultCountryCode?: string } }>('/api/auth/me')
@@ -220,11 +220,24 @@ export function ChatList({
     });
   }, [items, query, filter, labelFilter]);
 
+  const putLabels = (id: string, labelIds: string[]) =>
+    api(`/api/conversations/${id}/labels`, { method: 'PUT', body: { labelIds } });
+
   async function removeLabel(c: ConversationListItem, labelId: string) {
+    const before = c.labels.map((l) => l.id);
     const rest = c.labels.filter((l) => l.id !== labelId);
+    const name = c.labels.find((l) => l.id === labelId)?.name ?? 'label';
     setItems((prev) => prev?.map((x) => (x.id === c.id ? { ...x, labels: rest } : x)) ?? null);
     try {
-      await api(`/api/conversations/${c.id}/labels`, { method: 'PUT', body: { labelIds: rest.map((l) => l.id) } });
+      await putLabels(c.id, rest.map((l) => l.id));
+      recordUndo(
+        {
+          label: `remove “${name}” from ${displayName(c)}`,
+          undo: () => putLabels(c.id, before).then(load),
+          redo: () => putLabels(c.id, rest.map((l) => l.id)).then(load),
+        },
+        `Label “${name}” removed`,
+      );
     } catch (e) {
       toast((e as Error).message || 'Could not remove the label.', 'error');
       load();
@@ -232,10 +245,16 @@ export function ChatList({
   }
 
   async function patch(c: ConversationListItem, body: Record<string, boolean>, msg?: string) {
+    // The opposite of each changed flag, read from the chat as it is now.
+    const reverse: Record<string, boolean> = {};
+    for (const k of Object.keys(body)) {
+      const cur = k === 'markedUnread' ? c.markedUnread || c.unreadCount > 0 : (c as unknown as Record<string, unknown>)[k];
+      reverse[k] = Boolean(cur);
+    }
+    const send = (b: Record<string, boolean>) => api(`/api/conversations/${c.id}`, { method: 'PATCH', body: b }).then(load);
     try {
-      await api(`/api/conversations/${c.id}`, { method: 'PATCH', body });
-      load();
-      if (msg) toast(msg, 'ok', body.isArchived ? { label: 'Undo', onClick: () => void patch(c, { isArchived: false }) } : undefined);
+      await send(body);
+      recordUndo({ label: msg ?? describePatch(body), undo: () => send(reverse), redo: () => send(body) }, msg ?? describePatch(body));
     } catch (e) {
       toast((e as Error).message || 'Could not update the chat.', 'error');
     }
@@ -354,9 +373,9 @@ export function ChatList({
           )}
         </div>
 
-        {/* Filter chips */}
+        {/* Filters: a few quiet text tabs, and every label folded into one menu */}
         {!showArchived && (
-          <div className="scroll-thin mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+          <div className="mt-1.5 flex items-center gap-0.5 text-xs">
             {filters
               .filter((f) => f.show)
               .map((f) => (
@@ -364,20 +383,40 @@ export function ChatList({
                   {f.label}
                 </Chip>
               ))}
-            {features.labels &&
-              labels.map((l) => (
-                <Chip
-                  key={l.id}
-                  active={labelFilter === l.id}
-                  onClick={() => {
-                    setFilter('all');
-                    setLabelFilter((cur) => (cur === l.id ? null : l.id));
-                  }}
-                >
-                  <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
-                  {l.name}
-                </Chip>
-              ))}
+            {features.labels && labels.length > 0 && (
+              <Dropdown
+                className="ml-auto"
+                align="right"
+                trigger={
+                  <span
+                    className={
+                      'flex max-w-[9rem] cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 font-medium transition ' +
+                      (activeLabel ? 'bg-brand-action/15 text-brand-primary' : 'text-ink-muted hover:text-ink')
+                    }
+                    title="Filter by label"
+                  >
+                    {activeLabel ? (
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: activeLabel.color }} />
+                    ) : (
+                      <Tag size={13} className="shrink-0" />
+                    )}
+                    <span className="truncate">{activeLabel ? activeLabel.name : 'Labels'}</span>
+                    <ChevronDown size={13} className="shrink-0" />
+                  </span>
+                }
+                items={[
+                  ...(activeLabel ? [{ label: 'All labels', onClick: () => setLabelFilter(null) }] : []),
+                  ...labels.map((l) => ({
+                    label: l.name,
+                    icon: <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />,
+                    onClick: () => {
+                      setFilter('all');
+                      setLabelFilter((cur) => (cur === l.id ? null : l.id));
+                    },
+                  })),
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -492,14 +531,22 @@ export function ChatList({
   );
 }
 
+function describePatch(body: Record<string, boolean>): string {
+  if ('isPinned' in body) return body.isPinned ? 'Chat pinned' : 'Chat unpinned';
+  if ('isArchived' in body) return body.isArchived ? 'Chat archived' : 'Chat unarchived';
+  if ('markedUnread' in body) return body.markedUnread ? 'Marked as unread' : 'Marked as read';
+  if ('needsHuman' in body) return 'Cleared “needs you”';
+  return 'Chat updated';
+}
+
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={
-        'flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition ' +
-        (active ? 'bg-brand-action/20 text-brand-primary' : 'bg-white text-ink-muted hover:bg-black/5')
+        'flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 font-medium transition ' +
+        (active ? 'bg-brand-action/15 text-brand-primary' : 'text-ink-muted hover:text-ink')
       }
     >
       {children}

@@ -162,11 +162,12 @@ export function AskAiPanel({ conversationId, onClose }: { conversationId: string
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 border-b border-black/10 bg-white px-3 py-2 text-xs text-ink-muted">
+          <div className="flex items-center gap-2 border-b border-black/10 px-3 py-1.5 text-xs text-ink-muted">
             <span>Model</span>
             <div className="min-w-0 flex-1">
               <Select
                 compact
+                bare
                 ariaLabel="Model"
                 value={model}
                 onChange={(v) => void changeModel(v)}

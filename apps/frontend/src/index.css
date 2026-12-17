@@ -21,6 +21,12 @@ html, body, #root {
   height: 100%;
 }
 
+/* Everything sized in rem (Tailwind text, spacing, icons in rem) scales from
+   this: 15px instead of the browser's 16px makes the whole app a bit smaller. */
+html {
+  font-size: 15px;
+}
+
 body {
   margin: 0;
   font-family: "Segoe UI", Helvetica, Arial, system-ui, sans-serif;
