@@ -117,9 +117,10 @@ docker compose up -d --build
 
 **Auto-deploy:** `.github/workflows/deploy-server.yml` does exactly this on
 every push to `main` (after checking that the build passes) and waits for the
-app's health check. It needs the repository secrets `SERVER_HOST`,
-`SERVER_USER`, `SERVER_SSH_KEY` (and optionally `SERVER_PORT`, `APP_DIR`);
-see the top of the workflow file. It can also be run by hand from the Actions
+app's health check. It uses the same secret names as the swenlly site's
+deploy (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, optional `DEPLOY_PORT`,
+`DEPLOY_KNOWN_HOSTS`), added to this repository; see the top of the workflow
+file. It can also be run by hand from the Actions
 tab.
 
 Database migrations run automatically when the app starts. See

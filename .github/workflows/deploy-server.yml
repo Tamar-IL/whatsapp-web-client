@@ -1,4 +1,4 @@
-# Auto-deploy to the private server (Hetzner) on every push to main.
+# Auto-deploy to the private server on every push to main.
 #
 # 1. "build" checks that both apps still compile, so a broken commit never
 #    reaches the server.
@@ -6,28 +6,34 @@
 #    manual deploy in docs/04-deploy-hetzner.md:
 #      git pull  →  docker compose up -d --build  →  wait for /healthz
 #
-# Repository secrets to add (GitHub → Settings → Secrets and variables → Actions):
-#   SERVER_HOST      server IP or host name, e.g. 203.0.113.10
-#   SERVER_USER      SSH user, e.g. root
-#   SERVER_SSH_KEY   private SSH key whose public half is in the server's
-#                    ~/.ssh/authorized_keys (the whole key, BEGIN…END lines included)
-#   SERVER_PORT      optional, SSH port (default 22)
-#   APP_DIR          optional, folder of the checkout on the server
-#                    (default: ~/whatsapp-web-client)
+# Uses the SAME secret names as the swenlly site's deploy workflow, so the same
+# values can be copied into this repository (GitHub secrets belong to one
+# repository; a workflow cannot read another repository's secrets):
+#   DEPLOY_HOST          server IP or host name
+#   DEPLOY_USER          SSH user
+#   DEPLOY_SSH_KEY       private SSH key allowed on the server
+#   DEPLOY_PORT          optional, SSH port (default 22)
+#   DEPLOY_KNOWN_HOSTS   optional, pinned host key line(s)
+# Optional repository VARIABLE (not secret):
+#   APP_DIR              folder of this app's checkout on the server
+#                        (default: ~/whatsapp-web-client)
 #
-# You can also run it by hand: Actions → Deploy to server → Run workflow.
+# Can also be run by hand: Actions → Deploy to server → Run workflow.
 
 name: Deploy to server
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: {}
 
-# Never run two deploys at once; a newer push waits for the running one.
+# Never let two deploys race each other onto the same box.
 concurrency:
-  group: deploy-server
+  group: whatsapp-deploy
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -45,36 +51,59 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.0
         env:
-          APP_DIR: ${{ secrets.APP_DIR }}
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          port: ${{ secrets.SERVER_PORT || 22 }}
-          envs: APP_DIR
-          command_timeout: 30m
-          script: |
-            set -euo pipefail
-            cd "${APP_DIR:-$HOME/whatsapp-web-client}"
-            git fetch origin main
-            git checkout main
-            git pull --ff-only origin main
-            echo "Deploying $(git log -1 --format='%h %s')"
-            docker compose up -d --build
-            docker image prune -f >/dev/null
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          APP_DIR: ${{ vars.APP_DIR }}
+        run: |
+          set -euo pipefail
+          for v in SSH_KEY SSH_HOST SSH_USER; do
+            if [ -z "${!v:-}" ]; then
+              echo "::error::Secret DEPLOY_${v#SSH_} is not set in this repository (Settings → Secrets and variables → Actions)."
+              exit 1
+            fi
+          done
 
-            # Wait until the app answers its health check (migrations run on start).
-            for i in $(seq 1 30); do
-              if docker compose exec -T app wget -qO- http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
-                echo "App is healthy."
-                exit 0
-              fi
-              sleep 5
-            done
-            echo "App did not become healthy in time. Last log lines:"
-            docker compose logs --tail=80 app
-            exit 1
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          if [ -n "${KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::DEPLOY_KNOWN_HOSTS not set — trusting the host key on first sight."
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+          printf '%s\n' "${APP_DIR:-}" | ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" \
+              -o IdentitiesOnly=yes -o BatchMode=yes \
+              "$SSH_USER@$SSH_HOST" \
+              'set -euo pipefail
+               IFS= read -r dir || true
+               cd "${dir:-$HOME/whatsapp-web-client}"
+               export GIT_TERMINAL_PROMPT=0
+               git fetch origin main
+               git checkout main
+               git pull --ff-only origin main
+               echo "Deploying $(git log -1 --format="%h %s")"
+               docker compose up -d --build </dev/null
+               docker image prune -f >/dev/null
+
+               # Wait until the app answers its health check (migrations run on start).
+               for i in $(seq 1 30); do
+                 if docker compose exec -T app wget -qO- http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+                   echo "App is healthy."
+                   exit 0
+                 fi
+                 sleep 5
+               done
+               echo "App did not become healthy in time. Last log lines:"
+               docker compose logs --tail=80 app
+               exit 1'
