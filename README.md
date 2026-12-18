@@ -186,6 +186,10 @@ nothing is deleted.
   email and website through Twilio's Senders API.
 - **Contacts** — CSV import / export. A contact a customer shares shows as a
   contact card (name, number, Copy, Message) instead of a .vcf file.
+- **Copy link (MailerLite)** — under an image or video. Copies a permanent
+  public link to that one file; in MailerLite choose File manager → Upload →
+  From URL and paste it. (MailerLite's API cannot upload files, so this is the
+  shortest route.)
 - **Upload link for big files** — WhatsApp through Twilio stops at 16 MB per
   file, and larger files never reach the server. Chat menu → *Send upload
   link* puts a personal link in the message box; the customer uploads there

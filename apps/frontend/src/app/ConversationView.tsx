@@ -49,7 +49,7 @@ import { useRealtime } from './RealtimeProvider';
 import { InputBar } from './InputBar';
 import { ScheduledBar } from './ScheduledBar';
 import { AudioPlayer } from './AudioPlayer';
-import { EmailMediaButton } from './EmailMediaButton';
+import { CopyMediaLinkButton, EmailMediaButton } from './EmailMediaButton';
 import { RichText } from '../lib/richText';
 
 export interface ChatMessage {
@@ -1491,8 +1491,9 @@ function MediaContent({
           className="max-h-72 cursor-pointer rounded object-cover"
           title="Click to view full size"
         />
-        <div className="mt-1 text-[11px]">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px]">
           <EmailMediaButton messageId={message.id} label="✉ Email to me" />
+          <CopyMediaLinkButton messageId={message.id} />
         </div>
       </div>
     );
@@ -1501,8 +1502,9 @@ function MediaContent({
     return (
       <div className="mb-1">
         <video controls src={url} onError={() => setFailed(true)} className="max-h-72 rounded" />
-        <div className="mt-1 text-[11px]">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px]">
           <EmailMediaButton messageId={message.id} label="✉ Email to me" />
+          <CopyMediaLinkButton messageId={message.id} />
         </div>
       </div>
     );

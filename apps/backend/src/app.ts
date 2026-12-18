@@ -12,6 +12,7 @@ import { twilioWebhookRouter } from './twilio/webhook';
 import { apiRouter } from './api';
 import { publicMediaRouter } from './api/publicMedia';
 import { publicUploadRouter } from './api/uploadLink';
+import { publicShareRouter } from './api/shareLink';
 import { ApiError } from './lib/errors';
 
 /**
@@ -63,6 +64,9 @@ export function createApp(): Express {
   // 4c. Customer upload links for files too big for WhatsApp (own multipart
   //     parser; the signed token in the path is the only access check).
   app.use('/u', publicUploadRouter);
+
+  // 4d. Permanent links to files the operator chose to share (e.g. MailerLite).
+  app.use('/p', publicShareRouter);
 
   // 5. Health endpoints
   app.get('/healthz', (_req, res) => res.json({ ok: true }));

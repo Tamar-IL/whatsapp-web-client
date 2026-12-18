@@ -11,6 +11,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { useAppData } from './AppData';
+import { copyText } from './ui';
 
 type State = 'idle' | 'composing' | 'sending' | 'done' | 'error';
 
@@ -123,5 +125,44 @@ export function EmailMediaButton({
       </button>
       {status && <span className={state === 'error' ? 'text-red-500' : 'text-ink-muted'}>{status}</span>}
     </span>
+  );
+}
+
+/**
+ * "Copy link" for MailerLite: gets a permanent public link to this file and
+ * copies it. MailerLite's API cannot upload files, but its File manager and
+ * image blocks can take an image from a URL — paste the link there.
+ */
+export function CopyMediaLinkButton({ messageId }: { messageId: string }) {
+  const { toast } = useAppData();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await api<{ url: string }>(`/api/media/${messageId}/share-link`, { method: 'POST' });
+      const ok = await copyText(r.url);
+      toast(
+        ok
+          ? 'Link copied. In MailerLite: File manager → Upload → From URL, and paste it.'
+          : `Copy this link: ${r.url}`,
+        ok ? 'ok' : 'info',
+      );
+    } catch (e) {
+      toast((e as Error).message || 'Could not make the link.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => void run()}
+      disabled={busy}
+      title="Copy a permanent link to this file, to paste into MailerLite (Upload → From URL)"
+      className="text-brand-link underline disabled:opacity-60"
+    >
+      {busy ? 'Copying…' : '🔗 Copy link (MailerLite)'}
+    </button>
   );
 }

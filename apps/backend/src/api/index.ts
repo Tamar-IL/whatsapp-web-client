@@ -13,6 +13,7 @@ import { bulkRouter } from './bulk';
 import { profileRouter } from './profile';
 import { notesRouter } from './notes';
 import { uploadLinkApiRouter } from './uploadLink';
+import { shareLinkApiRouter } from './shareLink';
 
 export const apiRouter = Router();
 
@@ -26,6 +27,7 @@ apiRouter.use('/messages', messagesRouter);
 apiRouter.use('/scheduled', scheduledRouter);
 apiRouter.use('/templates', templatesRouter);
 apiRouter.use('/contacts', contactsRouter);
+apiRouter.use('/media', shareLinkApiRouter);
 apiRouter.use('/media', mediaRouter);
 apiRouter.use('/settings', settingsRouter);
 apiRouter.use('/labels', labelsRouter);
